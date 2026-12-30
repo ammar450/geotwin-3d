@@ -168,7 +168,8 @@ def perimeter_plane(grid: Grid, ring: np.ndarray) -> tuple[np.ndarray, float]:
     rmse = float(np.sqrt(((a @ coef - z[ok]) ** 2).mean()))
     h, w = grid.z.shape
     cols, rows = np.meshgrid(np.arange(w) + 0.5, np.arange(h) + 0.5)
-    x, y = grid.transform * (cols, rows)
+    t = grid.transform
+    x, y = t.a * cols + t.b * rows + t.c, t.d * cols + t.e * rows + t.f
     return coef[0] * (x - c[0]) + coef[1] * (y - c[1]) + coef[2], rmse
 
 

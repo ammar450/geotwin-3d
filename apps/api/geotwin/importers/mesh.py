@@ -6,7 +6,7 @@ All are normalised to mesh.npz (Z-up metres around `origin`) and components.json
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -162,12 +162,12 @@ def _generic(ctx: Ctx, suffix: str, y_up_default: bool) -> Outcome:
                     f,
                     file_type=suffix,
                     process=False,
-                    resolver=_Resolver(path.parent),
+                    resolver=cast(Any, _Resolver(path.parent)),
                     split_object=True,
                 )
                 if suffix == "obj"
                 else trimesh.load(
-                    f, file_type=suffix, process=False, resolver=_Resolver(path.parent)
+                    f, file_type=suffix, process=False, resolver=cast(Any, _Resolver(path.parent))
                 )
             )
     except ImportFailed:
@@ -192,7 +192,7 @@ def _generic(ctx: Ctx, suffix: str, y_up_default: bool) -> Outcome:
             or getattr(material, "image", None) is not None
         )
         try:
-            color = g.visual.to_color().face_colors
+            color = cast(Any, g.visual).to_color().face_colors
             if len(color) != len(g.faces):
                 raise ValueError
         except Exception:
@@ -400,7 +400,7 @@ def citygml(ctx: Ctx) -> Outcome:
         for p in e.iter():
             if local(p) in ("posList", "pos"):
                 nums += [float(x) for x in (p.text or "").split()]
-        a = np.array(nums, dtype=np.float64)
+        a: Any = np.array(nums, dtype=np.float64)
         if len(a) < 12 or len(a) % 3:
             return None
         a = a.reshape(-1, 3)

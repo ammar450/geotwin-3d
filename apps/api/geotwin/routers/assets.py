@@ -5,7 +5,7 @@ import io
 import json
 import uuid
 from datetime import date
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse
@@ -576,7 +576,7 @@ def export_assets(a: Viewer, db: Db, format: Literal["csv", "geojson", "gpkg"] =
         {
             "code": x.code,
             "name": x.name,
-            "type": names.get(x.type_id),
+            "type": names.get(x.type_id) if x.type_id else None,
             "condition": x.condition,
             "criticality": x.criticality,
             "maintenance_status": x.maintenance_status,
@@ -599,7 +599,7 @@ def export_assets(a: Viewer, db: Db, format: Literal["csv", "geojson", "gpkg"] =
             if g:
                 from geoalchemy2.shape import to_shape
 
-                c = to_shape(x.geom).centroid
+                c = to_shape(cast(Any, x.geom)).centroid
                 z = g["coordinates"][2] if g["type"] == "Point" else ""
                 pos = [c.x, c.y, z]
             w.writerow(

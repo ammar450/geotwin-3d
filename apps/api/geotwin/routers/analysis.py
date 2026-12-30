@@ -401,8 +401,9 @@ def create_report(a: Inspector, body: ReportIn, db: Db) -> dict[str, Any]:
     }
     if body.kind != "inventory" and body.entity_id is None:
         raise HTTPException(422, "Choose what to report on")
+    target = body.entity_id or a.project.id  # inventories cover the whole project
     if body.kind == "inspection":
-        i = get_in_project(db, Inspection, body.entity_id, a, "Inspection")
+        i = get_in_project(db, Inspection, target, a, "Inspection")
         asset = db.get_one(Asset, i.asset_id)
         t = db.get(InspectionTemplate, i.template_id) if i.template_id else None
         labels = {
@@ -427,7 +428,7 @@ def create_report(a: Inspector, body: ReportIn, db: Db) -> dict[str, Any]:
             {
                 "inspection": i,
                 "asset": asset,
-                "type_name": types.get(asset.type_id),
+                "type_name": types.get(asset.type_id) if asset.type_id else None,
                 "position": _pos(asset.geom),
                 "inspector": inspector and inspector.name,
                 "survey": survey and f"{survey.name} ({survey.captured_on})",
@@ -442,7 +443,7 @@ def create_report(a: Inspector, body: ReportIn, db: Db) -> dict[str, Any]:
             }
         )
     elif body.kind == "analysis":
-        r = get_in_project(db, AnalysisResult, body.entity_id, a, "Result")
+        r = get_in_project(db, AnalysisResult, target, a, "Result")
         title, story = f"Analysis report: {r.name}", reports.analysis_story(r)
     else:
         rows = list(

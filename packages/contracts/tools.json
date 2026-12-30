@@ -1,0 +1,199 @@
+{
+ "asset_clearance": {
+  "properties": [
+   "asset_id",
+   "other_id",
+   "required_m"
+  ],
+  "required": [
+   "asset_id",
+   "other_id"
+  ]
+ },
+ "attribute_query": {
+  "properties": [
+   "conditions",
+   "dataset_id",
+   "match",
+   "within"
+  ],
+  "required": [
+   "conditions"
+  ]
+ },
+ "bbox_select": {
+  "properties": [
+   "bbox",
+   "dataset_id",
+   "max_height_m",
+   "min_height_m"
+  ],
+  "required": [
+   "bbox"
+  ]
+ },
+ "clearance": {
+  "properties": [
+   "asset_id",
+   "classes",
+   "dataset_id",
+   "line",
+   "required_m"
+  ],
+  "required": [
+   "dataset_id",
+   "required_m"
+  ]
+ },
+ "cloud_change": {
+  "properties": [
+   "after_id",
+   "align_first",
+   "before_id",
+   "classes",
+   "method",
+   "threshold_m"
+  ],
+  "required": [
+   "after_id",
+   "before_id"
+  ]
+ },
+ "cloud_to_mesh": {
+  "properties": [
+   "dataset_id",
+   "max_distance_m",
+   "model_id",
+   "sample",
+   "tolerance_m"
+  ],
+  "required": [
+   "dataset_id",
+   "model_id"
+  ]
+ },
+ "connectivity": {
+  "properties": [
+   "asset_id",
+   "direction",
+   "kinds",
+   "max_depth"
+  ],
+  "required": [
+   "asset_id"
+  ]
+ },
+ "cross_section": {
+  "properties": [
+   "dataset_id",
+   "line",
+   "thickness_m"
+  ],
+  "required": [
+   "dataset_id",
+   "line"
+  ]
+ },
+ "cut_fill": {
+  "properties": [
+   "after_id",
+   "area",
+   "before_id",
+   "threshold_m"
+  ],
+  "required": [
+   "after_id",
+   "before_id"
+  ]
+ },
+ "dem_diff": {
+  "properties": [
+   "after_id",
+   "area",
+   "before_id",
+   "threshold_m"
+  ],
+  "required": [
+   "after_id",
+   "before_id"
+  ]
+ },
+ "grid_points": {
+  "properties": [
+   "cell_m",
+   "classes",
+   "dataset_id",
+   "method",
+   "name"
+  ],
+  "required": [
+   "cell_m",
+   "dataset_id"
+  ]
+ },
+ "nearest": {
+  "properties": [
+   "asset_id",
+   "dataset_id",
+   "geometry",
+   "k"
+  ],
+  "required": []
+ },
+ "profile": {
+  "properties": [
+   "dataset_ids",
+   "half_width_m",
+   "line",
+   "step_m"
+  ],
+  "required": [
+   "dataset_ids",
+   "line"
+  ]
+ },
+ "proximity": {
+  "properties": [
+   "asset_id",
+   "dataset_id",
+   "distance_m",
+   "geometry"
+  ],
+  "required": [
+   "distance_m"
+  ]
+ },
+ "register": {
+  "properties": [
+   "max_distance_m",
+   "source_id",
+   "target_id"
+  ],
+  "required": [
+   "source_id",
+   "target_id"
+  ]
+ },
+ "spatial_select": {
+  "properties": [
+   "dataset_id",
+   "geometry",
+   "predicate"
+  ],
+  "required": [
+   "geometry"
+  ]
+ },
+ "volume": {
+  "properties": [
+   "area",
+   "base",
+   "base_height_m",
+   "dataset_id"
+  ],
+  "required": [
+   "area",
+   "dataset_id"
+  ]
+ }
+}

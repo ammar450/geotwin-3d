@@ -575,3 +575,35 @@ def test_complete_user_journey_persists(owner, new_client):
         ]["sha256"]
         == d1["sha256"]
     )
+
+
+def test_sites_group_assets_and_surveys(owner):
+    g = S.polygon((0, 0), (50, 0), (50, 50))
+    s = ok(owner.post(f"{owner.p}/sites", json={"name": "North yard", "geometry": g}), 201)
+    a = asset(owner, "N1", site_id=s["id"])
+    ok(owner.put(f"{owner.p}/sites/{s['id']}", json={"name": "Yard"}))
+    assert [x["name"] for x in ok(owner.get(f"{owner.p}/sites"))] == ["Yard"]
+    ok(owner.delete(f"{owner.p}/sites/{s['id']}"), 204)
+    assert ok(owner.get(f"{owner.p}/assets/{a['id']}"))["site_id"] is None
+
+
+def test_tool_contract_matches_the_published_file(owner):
+    """The web client's forms are tested against this file. Set UPDATE_CONTRACTS=1 to rewrite it."""
+    import os
+    from pathlib import Path
+
+    from geotwin.analysis.base import TOOLS
+    from geotwin.main import app
+
+    now = {}
+    for key, tool in sorted(TOOLS.items()):
+        s = tool.params.model_json_schema()
+        now[key] = {"required": sorted(s.get("required", [])), "properties": sorted(s["properties"])}
+    root = Path(__file__).resolve().parents[3] / "packages/contracts"
+    files = {"tools.json": now, "openapi.json": app.openapi()}
+    for name, content in files.items():
+        text = json.dumps(content, indent=1, sort_keys=True) + "\n"
+        if os.environ.get("UPDATE_CONTRACTS"):
+            root.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8", newline="\n")
+        assert (root / name).read_text(encoding="utf-8") == text, f"{name} is outdated"

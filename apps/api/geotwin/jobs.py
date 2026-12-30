@@ -61,7 +61,10 @@ class Run:
             raise Cancelled
 
     def part(self, start: float, end: float) -> Callable[[float, str], None]:
-        return lambda p, m="": self.progress(start + (end - start) * p, m)
+        def scaled(p: float, m: str = "") -> None:
+            self.progress(start + (end - start) * p, m)
+
+        return scaled
 
 
 def enqueue(job_id: uuid.UUID) -> None:

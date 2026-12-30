@@ -1,12 +1,13 @@
 import logging
 import sys
+from typing import Any
 
 import structlog
 
 
 def configure_logging() -> None:
     """JSON lines on stdout, for our own and for library loggers."""
-    processors = [
+    processors: list[Any] = [
         structlog.contextvars.merge_contextvars,
         structlog.stdlib.add_log_level,
         structlog.stdlib.add_logger_name,

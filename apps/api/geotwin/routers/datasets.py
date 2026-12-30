@@ -21,7 +21,7 @@ from ..audit import audit, patch
 from ..config import get_settings
 from ..geo import transform as tf
 from ..geo.crs import describe, is_real, parse_crs, suggest_metric_epsg, vertical_name
-from ..geometry import collection, feature, from_db
+from ..geometry import collection, feature, from_db, to_db
 from ..importers import REGISTRY, UNSUPPORTED, ImportFailed, detect
 from ..jobs import create_job, current_version, note
 from ..models import (
@@ -962,6 +962,61 @@ def _survey(s: Survey) -> dict[str, Any]:
         "accuracy_m": s.accuracy_m,
         "notes": s.notes,
     }
+
+
+class SiteIn(Body):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=5000)
+    geometry: dict[str, Any] | None = None
+
+
+def _site(s: Site) -> dict[str, Any]:
+    return {
+        "id": str(s.id),
+        "name": s.name,
+        "description": s.description,
+        "geometry": from_db(s.geom),
+    }
+
+
+@router.get("/sites")
+def sites(a: Viewer, db: Db) -> list[dict[str, Any]]:
+    rows = db.scalars(select(Site).where(Site.project_id == a.project.id).order_by(Site.name))
+    return [_site(s) for s in rows]
+
+
+@router.post("/sites", status_code=201)
+def add_site(a: Editor, body: SiteIn, db: Db) -> dict[str, Any]:
+    s = Site(
+        project_id=a.project.id,
+        name=body.name,
+        description=body.description,
+        geom=to_db(body.geometry),
+    )
+    db.add(s)
+    db.flush()
+    audit(db, a.user, "create", "site", s.id, a.project, name=s.name)
+    db.commit()
+    return _site(s)
+
+
+@router.put("/sites/{sid}")
+def update_site(a: Editor, sid: uuid.UUID, body: SiteIn, db: Db) -> dict[str, Any]:
+    s = get_in_project(db, Site, sid, a, "Site")
+    changes = patch(s, {"name": body.name, "description": body.description})
+    s.geom = to_db(body.geometry)
+    audit(db, a.user, "update", "site", s.id, a.project, changes=changes)
+    db.commit()
+    return _site(s)
+
+
+@router.delete("/sites/{sid}", status_code=204)
+def delete_site(a: Editor, sid: uuid.UUID, db: Db) -> None:
+    """Assets and surveys at the site stay; they only lose the reference."""
+    s = get_in_project(db, Site, sid, a, "Site")
+    audit(db, a.user, "delete", "site", s.id, a.project, name=s.name)
+    db.delete(s)
+    db.commit()
 
 
 @router.get("/surveys")

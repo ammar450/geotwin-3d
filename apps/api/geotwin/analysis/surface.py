@@ -59,7 +59,8 @@ def profile(env: Env, p: ProfileParams) -> Output:
     total = float(np.linalg.norm(np.diff(line[:, :2], axis=0), axis=1).sum())
     if total == 0:
         raise ValueError("The line has no length")
-    series, versions, warnings, values = [], [], [], {"length_m": total}
+    series, versions, warnings = [], [], []
+    values: dict[str, Any] = {"length_m": total}
     for i, did in enumerate(p.dataset_ids):
         ds, v = env.dataset(did, "profile")
         versions.append(v)

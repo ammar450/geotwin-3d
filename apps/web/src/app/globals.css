@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --color-ink: #1c2628;
+  --color-soft: #56646a;
+  --color-line: #d5dcdd;
+  --color-panel: #ffffff;
+  --color-sunk: #f0f3f3;
+  --color-brand: #0f6b5c;
+  --color-brand-dark: #0a5347;
+  --color-warn: #8a5a00;
+  --color-bad: #b3261e;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--color-sunk);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 1px;
+}
+
+/* The map credits are shown by the 2D map and the status bar. */
+.cesium-host .cesium-widget,
+.cesium-host .cesium-widget canvas {
+  width: 100%;
+  height: 100%;
+}
+.cesium-widget-credits {
+  position: absolute;
+  bottom: 2px;
+  left: 6px;
+  font-size: 10px;
+  color: #fff;
+}
+.cesium-widget-credits a {
+  color: #fff;
+}
+.cesium-widget-credits img {
+  max-height: 16px;
+  display: inline;
+}
+.cesium-credit-lightbox-overlay {
+  display: none;
+}
+.maplibregl-map {
+  font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

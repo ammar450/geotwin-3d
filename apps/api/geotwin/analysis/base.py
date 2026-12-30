@@ -31,6 +31,10 @@ class Params(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def _silent(p: float, m: str = "") -> None:
+    """Progress sink for tools that answer at once."""
+
+
 @dataclass
 class Output:
     values: dict[str, Any]
@@ -48,7 +52,7 @@ class Env:
     db: Session
     project: Project
     result_id: uuid.UUID
-    progress: Callable[[float, str], None] = lambda p, m="": None
+    progress: Callable[[float, str], None] = _silent
 
     @property
     def crs(self) -> CRS:
@@ -107,7 +111,7 @@ class Env:
         for i in range(0, n, 1_000_000):
             p = np.asarray(src[i : i + 1_000_000])
             if cls is not None:
-                p = p[np.isin(cls[i : i + 1_000_000], classes)]
+                p = p[np.isin(cls[i : i + 1_000_000], classes or [])]
             if not len(p):
                 continue
             if same:

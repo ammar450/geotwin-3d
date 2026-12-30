@@ -143,7 +143,8 @@ def csv_points(ctx: Ctx) -> Outcome:
             "No coordinate columns found. Use lon/lat or x/y, or name the columns when importing. "
             f"Columns: {', '.join(names.values()) or 'none'}"
         )
-    features, bad = [], 0
+    features: list[dict[str, Any]] = []
+    bad = 0
     for r in rows:
         try:
             c = [float(str(r[k]).replace(",", ".")) for k in (x, y, *([z] if z else []))]
@@ -337,8 +338,8 @@ def tiles3d(ctx: Ctx) -> Outcome:
     m = np.array(root.get("transform", np.eye(4).ravel()), dtype=float).reshape(4, 4).T
     bounds = None
     if "region" in volume:
-        w, s, e, n, lo, hi = volume["region"]
-        bounds = [*np.degrees([w, s]).tolist(), lo, *np.degrees([e, n]).tolist(), hi]
+        west, south, east, north, lo, hi = volume["region"]
+        bounds = [*np.degrees([west, south]).tolist(), lo, *np.degrees([east, north]).tolist(), hi]
     else:
         from ..geo.crs import ecef_to_geographic
 
@@ -390,7 +391,8 @@ def imagery(ctx: Ctx) -> Outcome:
     files = [p for p in files if not zipped or p.suffix.lower() in (".jpg", ".jpeg")]
     thumbs = ctx.render / "thumbs"
     thumbs.mkdir(parents=True, exist_ok=True)
-    features, untagged, broken = [], 0, 0
+    features: list[dict[str, Any]] = []
+    untagged = broken = 0
     for i, p in enumerate(files):
         try:
             with Image.open(p, formats=["JPEG"]) as im:

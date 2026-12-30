@@ -1,0 +1,19 @@
+# Production rules on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Put a TLS proxy in front: it must send X-Forwarded-Proto: https.
+x-env: &env
+  GEOTWIN_ENV: production
+  GEOTWIN_DATABASE_URL: postgresql+psycopg://geotwin:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/geotwin
+  GEOTWIN_COOKIE_SECURE: "true"
+  GEOTWIN_ALLOW_REGISTRATION: ${GEOTWIN_ALLOW_REGISTRATION:-false}
+x-log: &log
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+
+services:
+  db: { <<: *log, environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}" } }
+  valkey: *log
+  migrate: { <<: *log, environment: *env }
+  api: { <<: *log, environment: *env }
+  worker: { <<: *log, environment: *env }
+  web: *log
+  gateway: *log

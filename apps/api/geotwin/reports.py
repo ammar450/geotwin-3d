@@ -87,12 +87,12 @@ def photo(path: Path, caption: str) -> list[Flowable]:
     from PIL import ImageOps
 
     try:
-        with Pil.open(path) as im:
-            im = ImageOps.exif_transpose(im).convert("RGB")
-            im.thumbnail((1400, 1400))
-            buf = io.BytesIO()
-            im.save(buf, "JPEG", quality=82)
-            w, h = im.size
+        with Pil.open(path) as source:
+            im = ImageOps.exif_transpose(source).convert("RGB")
+        im.thumbnail((1400, 1400))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=82)
+        w, h = im.size
     except Exception:
         return [text(f"{caption} (image could not be read)", SMALL)]
     k = min(110 * mm / w, 80 * mm / h)
