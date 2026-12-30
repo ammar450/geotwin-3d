@@ -17,7 +17,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const admin = can(p.role, "admin");
   const summary = useP<{ suggested_epsg: number | null }>("summary").data;
-  const audit = useP<{ id: string; action: string; entity_type: string; user: string | null; created_at: string }[]>("audit?limit=30", { enabled: admin });
+  const audit = useP<{ id: string; action: string; entity_type: string; user: string | null; at: string }[]>("audit?limit=30", { enabled: admin });
   const [f, setF] = useState({ name: p.name, description: p.description, crs: p.metric_epsg ? String(p.metric_epsg) : "", vertical_datum: p.vertical_datum, restricted: p.restricted });
   const { busy, note, run } = useAction();
   return (
@@ -80,7 +80,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <ul className="mt-2 space-y-1">
             {audit.data?.map((e) => (
               <li key={e.id}>
-                <span className="text-soft">{moment(e.created_at)}</span> {e.user ?? "System"}: {title(e.action)} {title(e.entity_type).toLowerCase()}
+                <span className="text-soft">{moment(e.at)}</span> {e.user ?? "System"}: {title(e.action)} {title(e.entity_type).toLowerCase()}
               </li>
             ))}
           </ul>

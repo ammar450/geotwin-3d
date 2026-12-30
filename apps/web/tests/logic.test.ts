@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { differs, metresPerPixel, rangeToZoom, zoomToRange } from "@/lib/camera";
 import { bytes, coordinate, number, quantity } from "@/lib/format";
 import { boundsOf, shownLayers } from "@/lib/geo";

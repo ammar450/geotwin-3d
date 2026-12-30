@@ -29,12 +29,27 @@ const UNIT_SUFFIX: [RegExp, string][] = [
   [/_deg$/, "°"],
 ];
 
+const LABELS: Record<string, string> = {
+  points_ref: "Points before",
+  points_cmp: "Points after",
+  spacing_ref_m: "Point spacing before",
+  spacing_cmp_m: "Point spacing after",
+  unrated_ratio_ref: "Not comparable, before",
+  unrated_ratio_cmp: "Not comparable, after",
+  p05_m: "5th percentile",
+  p95_m: "95th percentile",
+  rms_m: "Root mean square",
+  rmse_m: "Root mean square error",
+  std_m: "Standard deviation",
+  max_abs_m: "Largest",
+};
+
 /** Turns `net_m3: 12.5` into a label and a value with its unit. */
 export function quantity(key: string, value: unknown): { label: string; text: string } {
   const unit = UNIT_SUFFIX.find(([r]) => r.test(key));
-  const label = title(unit ? key.replace(unit[0], "") : key.replace(/_ratio$/, ""));
+  const label = LABELS[key] ?? title(unit ? key.replace(unit[0], "") : key.replace(/_ratio$/, ""));
   if (typeof value === "number") {
-    if (/_ratio$|coverage$/.test(key)) return { label, text: `${number(value * 100, 1)} %` };
+    if (/_ratio(_ref|_cmp)?$|coverage$/.test(key)) return { label, text: `${number(value * 100, 1)} %` };
     return { label, text: `${number(value)}${unit ? ` ${unit[1]}` : ""}` };
   }
   if (typeof value === "boolean") return { label, text: value ? "Yes" : "No" };

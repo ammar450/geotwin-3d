@@ -17,6 +17,9 @@ interface Scene {
   things: Record<string, { points: CesiumModule.PointPrimitiveCollection; source: CesiumModule.CustomDataSource }>;
 }
 
+/** The zoom level at which a raster covers about one tile. Starting there skips a slow descent from the whole world. */
+const firstLevel = (b: Bounds) => Math.max(0, Math.min(20, Math.floor(Math.log2(360 / Math.max(b[3] - b[0], b[4] - b[1], 1e-6)))));
+
 export default function CesiumView() {
   const host = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<Scene | null>(null);
@@ -47,10 +50,17 @@ export default function CesiumView() {
         baseLayer: false,
         requestRenderMode: true,
         maximumRenderTimeChange: Infinity,
-        contextOptions: { webgl: { preserveDrawingBuffer: true } },
+        // Multisampling more than halved the frame rate on integrated graphics; FXAA costs little.
+        msaaSamples: 1,
+        skyAtmosphere: false,
+        skyBox: false,
       });
       const w = widget;
       const s = w.scene;
+      s.postProcessStages.fxaa.enabled = true;
+      s.backgroundColor = C.Color.fromCssColorString("#dfe5e6");
+      s.fog.enabled = false;
+      s.globe.showGroundAtmosphere = false;
       s.globe.depthTestAgainstTerrain = false;
       s.globe.baseColor = C.Color.fromCssColorString("#5b6b70");
       s.screenSpaceCameraController.enableCollisionDetection = false;
@@ -283,7 +293,7 @@ export default function CesiumView() {
     const { C, widget } = scene;
     const added = (JSON.parse(rasters) as { url: string; b: Bounds; alpha: number }[]).map(({ url, b, alpha }) => {
       const l = widget.imageryLayers.addImageryProvider(
-        new C.UrlTemplateImageryProvider({ url, maximumLevel: 22, minimumLevel: 0, rectangle: C.Rectangle.fromDegrees(b[0], b[1], b[3], b[4]) }),
+        new C.UrlTemplateImageryProvider({ url, maximumLevel: 22, minimumLevel: firstLevel(b), rectangle: C.Rectangle.fromDegrees(b[0], b[1], b[3], b[4]) }),
       );
       l.alpha = alpha;
       return l;
@@ -323,10 +333,12 @@ export default function CesiumView() {
     for (const f of assets?.features ?? []) {
       const p = f.properties!;
       const on = selection?.type === "asset" && selection.id === p.id;
+      // The visible part of the model stands for its asset. Thousands of dots would hide it.
+      if (!on && p.component_id && shown.some((s) => s.dataset.id === p.dataset_id)) continue;
       addGeometry(C, points, source, `asset|${p.id}`, f.geometry, { color: on ? "#ffb020" : (p.color as string), outline: CONDITION_COLOR[p.condition as string], size: on ? 15 : 10, width: on ? 6 : 4 });
     }
     widget.scene.requestRender();
-  }, [scene, assets, selection]);
+  }, [scene, assets, selection, shown]);
 
   useEffect(() => {
     if (!scene) return;
@@ -377,7 +389,7 @@ export default function CesiumView() {
     if (!scene || !target) return;
     const { C, widget } = scene;
     const s = sphereOf(C, target.bounds);
-    widget.camera.flyToBoundingSphere(s, { duration: 0.8, offset: new C.HeadingPitchRange(widget.camera.heading, C.Math.toRadians(-50), s.radius * 2.6) });
+    widget.camera.flyToBoundingSphere(s, { duration: 0.8, offset: new C.HeadingPitchRange(widget.camera.heading, C.Math.toRadians(-50), s.radius * 2) });
   }, [scene, target]);
 
   useEffect(() => {

@@ -18,9 +18,11 @@ export function useMapData() {
   const survey = useStore((s) => s.survey);
   const before = useStore((s) => s.compare?.before);
   const after = useStore((s) => s.compare?.after);
+  // A coloured change result replaces the point clouds it was made from.
+  const covered = useStore((s) => !!s.result?.artifacts.tileset);
   const shown = useMemo(
-    () => shownLayers(layers ?? [], datasets ?? [], survey, before && after ? { before, after } : null),
-    [layers, datasets, survey, before, after],
+    () => shownLayers(layers ?? [], datasets ?? [], survey, before && after ? { before, after } : null).filter((s) => !(covered && s.dataset.kind === "pointcloud")),
+    [layers, datasets, survey, before, after, covered],
   );
   return { project, base: `/api/projects/${project.id}`, datasets, shown, assets, defects };
 }

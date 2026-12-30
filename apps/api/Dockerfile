@@ -11,7 +11,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 10001 --create-home --shell /usr/sbin/nologin geotwin \
  && install -d -o geotwin -g geotwin /data
-ENV PATH=/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 GEOTWIN_STORAGE_ROOT=/data
+ENV PATH=/venv/bin:$PATH PYTHONPATH=/app PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 GEOTWIN_STORAGE_ROOT=/data
 WORKDIR /app
 COPY --from=build /venv /venv
 COPY alembic.ini ./

@@ -53,7 +53,7 @@ function AssetDetails({ id }: { id: string }) {
   const inspections = useInspections(id).data ?? [];
   const defects = useDefects(id).data ?? [];
   const tasks = useTasks(id).data ?? [];
-  const history = useP<{ id: string; action: string; entity_type: string; user: string | null; created_at: string; detail: { changes?: Record<string, unknown> } }[]>(`assets/${id}/history`).data ?? [];
+  const history = useP<{ id: string; action: string; entity_type: string; user: string | null; at: string; detail: { changes?: Record<string, unknown> } }[]>(`assets/${id}/history`).data ?? [];
   const [dialog, setDialog] = useState<"edit" | "inspection" | "task" | null>(null);
   const { flyTo, select } = useStore();
   const { note, run } = useAction();
@@ -112,7 +112,7 @@ function AssetDetails({ id }: { id: string }) {
               {title(h.action)} {h.entity_type}
               {h.detail.changes && <span className="text-soft"> ({Object.keys(h.detail.changes).map(title).join(", ").toLowerCase()})</span>}
               <span className="block text-xs text-soft">
-                {moment(h.created_at)}, {h.user ?? "system"}
+                {moment(h.at)}, {h.user ?? "system"}
               </span>
             </li>
           ))}

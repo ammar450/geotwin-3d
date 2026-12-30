@@ -63,7 +63,7 @@ export function InspectionRow({ item: i }: { item: Inspection }) {
   return (
     <>
       <Row onClick={() => setOpen(true)} head={i.title} side={title(i.status)}>
-        {i.asset_name} · {day(i.inspected_on)} {i.condition && `· ${i.condition}`}
+        {[i.asset_name, day(i.inspected_on), i.condition].filter(Boolean).join(" · ")}
       </Row>
       {open && <InspectionDialog id={i.id} onClose={() => setOpen(false)} />}
     </>
@@ -74,7 +74,7 @@ export function DefectRow({ item: d }: { item: Defect }) {
   return (
     <>
       <Row onClick={() => setOpen(true)} head={d.title} side={<span className={severityTone[d.severity]}>{title(d.severity)}</span>}>
-        {d.asset_name} · {title(d.status)} {d.classification && `· ${d.classification}`}
+        {[d.asset_name, title(d.status), d.classification].filter(Boolean).join(" · ")}
       </Row>
       {open && <DefectDialog defect={d} onClose={() => setOpen(false)} />}
     </>
@@ -85,7 +85,7 @@ export function TaskRow({ item: t }: { item: Task }) {
   return (
     <>
       <Row onClick={() => setOpen(true)} head={t.title} side={t.overdue ? <span className="font-semibold text-bad">Overdue</span> : title(t.status)}>
-        {t.asset_name} · due {day(t.due_on)} · {t.priority}
+        {[t.asset_name, t.due_on ? `due ${day(t.due_on)}` : "no due date", t.priority].filter(Boolean).join(" · ")}
       </Row>
       {open && <TaskDialog task={t} onClose={() => setOpen(false)} />}
     </>

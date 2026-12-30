@@ -114,9 +114,10 @@ services:
       retries: 12
 
   gateway:
-    image: nginx:1.28-alpine
+    # The configuration is part of the image: no host folder has to be shared with Docker.
+    image: geotwin-gateway:${GEOTWIN_VERSION:-local}
+    build: ./infra/nginx
     ports: ["${GEOTWIN_BIND:-127.0.0.1}:${GEOTWIN_PORT:-3080}:8080"]
-    volumes: ["./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro"]
     networks: [edge]
     restart: unless-stopped
     mem_limit: 128m

@@ -598,7 +598,10 @@ def test_tool_contract_matches_the_published_file(owner):
     now = {}
     for key, tool in sorted(TOOLS.items()):
         s = tool.params.model_json_schema()
-        now[key] = {"required": sorted(s.get("required", [])), "properties": sorted(s["properties"])}
+        now[key] = {
+            "required": sorted(s.get("required", [])),
+            "properties": sorted(s["properties"]),
+        }
     root = Path(__file__).resolve().parents[3] / "packages/contracts"
     files = {"tools.json": now, "openapi.json": app.openapi()}
     for name, content in files.items():
@@ -607,3 +610,73 @@ def test_tool_contract_matches_the_published_file(owner):
             root.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(text, encoding="utf-8", newline="\n")
         assert (root / name).read_text(encoding="utf-8") == text, f"{name} is outdated"
+
+
+@pytest.fixture
+def model_server(monkeypatch):
+    """A local chat-completions server that records what it is sent."""
+    import http.server
+    import json
+    import threading
+
+    from geotwin.config import get_settings
+
+    seen: list[dict] = []
+    reply: dict = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append({"path": self.path, "auth": self.headers["Authorization"], "body": body})
+            data = json.dumps({"choices": [{"message": reply}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    s = get_settings()
+    monkeypatch.setattr(s, "llm_base_url", f"http://127.0.0.1:{server.server_port}/v1/")
+    monkeypatch.setattr(s, "llm_model", "test-model")
+    monkeypatch.setattr(s, "llm_api_key", "k")
+    yield seen, reply
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_configured_model_sees_the_question_but_no_records(owner, model_server):
+    seen, reply = model_server
+    ok(
+        owner.post(f"{owner.p}/assets", json={"code": "SECRET-77", "name": "Confidential valve"}), 201
+    )
+    ask = lambda q: ok(owner.post(f"{owner.p}/assistant", json={"question": q}))  # noqa: E731
+
+    reply["tool_calls"] = [
+        {"function": {"name": "find_assets", "arguments": '{"text": "Confidential"}'}}
+    ]
+    a = ask("Wo ist das vertrauliche Ventil?")
+    assert a["source"] == "model:test-model" and a["total"] == 1
+    assert "check" in a["confidence"]
+    assert seen[0]["path"] == "/v1/chat/completions" and seen[0]["auth"] == "Bearer k"
+    sent = str(seen[0]["body"])
+    assert "vertrauliche Ventil" in sent
+    assert "SECRET-77" not in sent and "Confidential valve" not in sent
+    assert str(owner.p).split("/")[-1] not in sent
+
+    # Questions the rules understand never reach the model.
+    n = len(seen)
+    assert ask("Show assets with overdue inspections")["source"] == "rules"
+    assert len(seen) == n
+
+    # No tool chosen, an invented tool and unreadable arguments all end in an honest refusal.
+    for calls in (
+        [],
+        [{"function": {"name": "run_sql", "arguments": '{"q": "drop table asset"}'}}],
+        [{"function": {"name": "find_assets", "arguments": "{not json"}}],
+    ):
+        reply["tool_calls"] = calls
+        assert ask("Wie wird das Wetter?")["understood"] is False

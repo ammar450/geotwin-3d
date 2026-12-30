@@ -431,3 +431,22 @@ def test_catalog_is_honest(owner):
     assert any(
         c["code"] == "25833" for c in owner.get("/api/crs/search?q=ETRS89 UTM zone 33N").json()
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "code"),
+    [
+        ("urn:ogc:def:crs,crs:EPSG:6.12:25833,crs:EPSG:6.12:7837", "25833+7837"),
+        ("urn:ogc:def:crs,crs:EPSG::25833,crs:EPSG::7837", "25833+7837"),
+        ("urn:ogc:def:crs:EPSG::28992", "28992"),
+        ("http://www.opengis.net/def/crs/EPSG/0/7415", "7415"),
+        ("http://www.opengis.net/gml/srs/epsg.xml#4326", None),
+        ("EPSG:25832", "25832"),
+        ("urn:adv:crs:ETRS89_UTM33*DE_DHHN2016_NH", "25833+7837"),
+        ("urn:adv:crs:ETRS89_UTM33*DE_UNKNOWN", None),
+    ],
+)
+def test_gml_reference_systems(name, code):
+    from geotwin.importers.mesh import gml_crs
+
+    assert gml_crs(name) == code

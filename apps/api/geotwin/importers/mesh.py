@@ -278,6 +278,26 @@ def _ifc_georeference(model: Any) -> tuple[str | None, list[list[float]] | None,
     return code.group(1), m.tolist(), notes
 
 
+# Names used by the German surveying authorities (AdV) instead of EPSG codes.
+_ADV_CRS = {
+    "ETRS89_UTM31": "25831",
+    "ETRS89_UTM32": "25832",
+    "ETRS89_UTM33": "25833",
+    "DE_DHHN92_NH": "5783",
+    "DE_DHHN2016_NH": "7837",
+}
+
+
+def gml_crs(name: str) -> str | None:
+    """Reads an srsName: EPSG URNs with or without a register version, URLs, or AdV names."""
+    codes = re.findall(r"EPSG(?:[:/][\d.]*)?[:/](\d{4,6})\b", name)
+    if not codes and "adv:crs" in name:
+        parts = name.rsplit(":", 1)[-1].split("*")
+        if all(p in _ADV_CRS for p in parts):
+            codes = [_ADV_CRS[p] for p in parts]
+    return "+".join(codes[:2]) or None
+
+
 def _length_unit(u: Any) -> float:
     """Metres per IFC length unit."""
     if u.is_a("IfcConversionBasedUnit"):
@@ -418,8 +438,7 @@ def citygml(ctx: Ctx) -> Outcome:
             for event, el in context:
                 if event == "start":
                     if srs is None and el.get("srsName"):
-                        codes = re.findall(r"EPSG\D+(\d{4,6})", el.get("srsName"))
-                        srs = "+".join(codes[:2]) or None
+                        srs = gml_crs(el.get("srsName"))
                     continue
                 if local(el) != "cityObjectMember":
                     continue

@@ -1,0 +1,89 @@
+# Public datasets that GeoTwin 3D has been tried with.
+#   python datasets/fetch.py list | get <key> ... | get --demo dresden
+# Each entry with `files` was downloaded and checked on the `checked` date. Entries under
+# `candidates` were looked at but are not downloaded by any script.
+checked: 2026-12-30
+
+datasets:
+  dresden-dgm1:
+    title: Digital terrain model DGM1, Dresden centre (2 x 2 km, 1 m grid)
+    publisher: Landesamt für Geobasisinformation Sachsen (GeoSN)
+    page: https://www.geodaten.sachsen.de/batch-download-4719.html
+    license: dl-de/by-2-0
+    license_url: https://www.govdata.de/dl-de/by-2-0
+    attribution: "© GeoSN, dl-de/by-2-0"
+    format: GeoTIFF in zip
+    features: [terrain, volume, profile]
+    demo: dresden
+    files:
+      - url: https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/JCcXyifaNdLDnxZ/dgm1_33410_5656_2_sn_tiff.zip
+        save: dgm1_33410_5656.zip
+        unpack: "*.tif"
+
+  dresden-lod2:
+    title: 3D city model LoD2, Dresden centre (2 x 2 km)
+    publisher: Landesamt für Geobasisinformation Sachsen (GeoSN)
+    page: https://www.geodaten.sachsen.de/downloadbereich-digitale-3d-stadtmodelle-4875.html
+    license: dl-de/by-2-0
+    license_url: https://www.govdata.de/dl-de/by-2-0
+    attribution: "© GeoSN, dl-de/by-2-0"
+    format: CityGML in zip
+    features: [components, asset registration]
+    demo: dresden
+    files:
+      - url: https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/AyJqXpJAZJXomCb/lod2_33410_5656_2_sn_citygml.zip
+        save: lod2_33410_5656.zip
+        unpack: "*.gml"
+
+  bridge-ifc:
+    title: "Infra-Bridge, IFC 4.0 simple scene (a design example, not a real bridge)"
+    publisher: buildingSMART International
+    page: https://github.com/buildingSMART/Sample-Test-Files
+    license: CC BY 4.0
+    license_url: https://creativecommons.org/licenses/by/4.0/
+    attribution: "© buildingSMART International Ltd., CC BY 4.0"
+    format: IFC4
+    features: [components, asset registration, inspection]
+    demo: bridge
+    files:
+      - url: https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/main/IFC%204.0.2.1%20(IFC%204%20ADD2%20TC1)/Simple-Scene/Infra-Bridge.ifc
+        save: Infra-Bridge.ifc
+
+  ahn3-delft:
+    title: AHN3 airborne laser scan, sub-tile 37EN2_25 south of Delft
+    publisher: Het Waterschapshuis / Stuurgroep AHN, tiled by GeoTiles (TU Delft)
+    page: https://geotiles.citg.tudelft.nl/tiles/html/37EN2.html
+    license: Public domain (point cloud); GeoTiles sub-tiles CC BY 4.0
+    license_url: https://geotiles.citg.tudelft.nl/
+    attribution: "AHN3, Het Waterschapshuis; sub-tiles by GeoTiles.nl, TU Delft (CC BY 4.0)"
+    format: LAZ
+    features: [point cloud, change detection]
+    demo: change
+    files:
+      - url: https://geotiles.citg.tudelft.nl/AHN3_T/37EN2_25.LAZ
+        save: ahn3_37EN2_25.laz
+
+  ahn5-delft:
+    title: AHN5 airborne laser scan, sub-tile 37EN2_25 south of Delft
+    publisher: Het Waterschapshuis, tiled by GeoTiles (TU Delft)
+    page: https://geotiles.citg.tudelft.nl/tiles/html/37EN2.html
+    license: CC BY 4.0
+    license_url: https://creativecommons.org/licenses/by/4.0/
+    attribution: "AHN5, Het Waterschapshuis (CC BY 4.0); sub-tiles by GeoTiles.nl, TU Delft"
+    format: LAZ
+    features: [point cloud, change detection]
+    demo: change
+    files:
+      - url: https://geotiles.citg.tudelft.nl/AHN5_T/37EN2_25.LAZ
+        save: ahn5_37EN2_25.laz
+
+candidates:
+  - {name: OpenStreetMap extract for Sachsen, url: "https://download.geofabrik.de/europe/germany/sachsen.html", license: ODbL 1.0, note: Large. Unzip one shapefile and import it as a zip.}
+  - {name: Khronos glTF sample assets, url: "https://github.com/KhronosGroup/glTF-Sample-Assets", license: Differs for each model, note: Check the metadata of the chosen model.}
+  - {name: Cesium 3D Tiles samples, url: "https://github.com/CesiumGS/3d-tiles-samples", license: Not verified, note: Zip one tileset folder and import it.}
+  - {name: UAV LiDAR bridge point clouds, url: "https://zenodo.org/records/18531104", license: "Record says CC BY 4.0, description says academic research only", note: Unclear terms and CloudCompare .bin format. Not used.}
+  - {name: RC bridge components, url: "https://zenodo.org/records/1240534", license: CC BY 4.0, note: "CloudCompare .bin files, which are not supported. Convert to LAS first."}
+  - {name: Reinforced concrete bridges in Japan, url: "https://figshare.com/articles/dataset/28091453", license: None stated, note: LAS files from 217 MB. No license means no permission. Not used.}
+  - {name: Tram bridge Schipluiden, url: "https://doi.org/10.4121/13626368.v1", license: CC BY-NC 4.0, note: Non-commercial only. Not used in the demo.}
+  - {name: OpenDroneMap sample datasets, url: "https://www.opendronemap.org/odm/datasets/", license: Not verified, note: Process with OpenDroneMap and import the LAZ and GeoTIFF output.}
+  - {name: AI4I 2020 Predictive Maintenance, url: "https://archive.ics.uci.edu/dataset/601", license: Not verified, note: Synthetic by its own description. No predictive feature exists in this release.}

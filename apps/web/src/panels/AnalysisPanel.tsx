@@ -401,9 +401,9 @@ export function ResultView({ result: r }: { result: Result }) {
         <Section title="Colours on the map">
           <div aria-hidden className="h-3 rounded" style={{ background: "linear-gradient(90deg,#1d4fbf,#9cc3ee,#c4cbcf 48%,#c4cbcf 52%,#f5b98f,#b3261e)" }} />
           <div className="flex justify-between text-xs tabular-nums">
-            <span>{number(range.range[0])} m (lower)</span>
+            <span>{number(range.range[0], 2)} m (lower)</span>
             <span>unchanged</span>
-            <span>{number(range.range[1])} m (higher)</span>
+            <span>{number(range.range[1], 2)} m (higher)</span>
           </div>
           {r.artifacts.tileset && <p className="mt-1 text-xs text-soft">Dark grey: not seen in the other survey. Purple: nothing nearby to compare with.</p>}
         </Section>
