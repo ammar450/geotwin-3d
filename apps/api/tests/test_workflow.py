@@ -681,3 +681,40 @@ def test_a_configured_model_sees_the_question_but_no_records(owner, model_server
     ):
         reply["tool_calls"] = calls
         assert ask("Wie wird das Wetter?")["understood"] is False
+
+
+def test_new_organizations_start_with_a_visible_example(new_client, monkeypatch):
+    from geotwin.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "example_project", True)
+    c = new_client()
+    body = {"email": "ex@example.com", "name": "E", "password": "correct horse 1"}
+    ok(c.post("/api/auth/register", json=body | {"organization": "Ex"}), 201)
+    (p,) = ok(c.get("/api/projects"))
+    data = {d["name"]: d for d in ok(c.get(f"/api/projects/{p['id']}/datasets"))}
+    assert set(data) == {"Terrain", "Buildings"}
+    assert [(d["status"], d["error"]) for d in data.values()] == [("ready", None)] * 2
+    assert all("GeoSN" in d["attribution"] for d in data.values()), data
+    west, south, _, east, north, _ = data["Buildings"]["render"]["bounds"]
+    assert 13.7 < west < east < 13.76 and 51.03 < south < north < 51.07
+    assert data["Terrain"]["meta"]["role"] == "dem" and data["Buildings"]["render"]["tileset"]
+
+
+def test_adding_the_example_needs_editor_rights(owner, new_client):
+    p = ok(owner.post("/api/projects/example", json={"org_id": owner.org}), 201)
+    assert p["name"].startswith("Example") and p["role"] == "owner"
+    assert new_client().post("/api/projects/example", json={"org_id": owner.org}).status_code == 401
+    other = new_client()
+    body = {"email": "ex2@example.com", "name": "E", "password": "correct horse 1"}
+    ok(other.post("/api/auth/register", json=body | {"organization": "Ex2"}), 201)
+    r = other.post("/api/projects/example", json={"org_id": owner.org})
+    assert r.status_code in (403, 404)
+
+
+def test_map_tiles_do_not_import_on_first_use():
+    """Two first tiles at once used to meet a half-finished import and fail."""
+    import subprocess
+    import sys
+
+    code = "import geotwin.main, sys; assert 'rio_tiler.io' in sys.modules"
+    subprocess.run([sys.executable, "-c", code], check=True)

@@ -24,6 +24,8 @@ export default function Projects() {
     if (signedOut) router.replace("/login");
   }, [signedOut, router]);
   const orgs = me.data?.organizations ?? [];
+  const { busy, note, run } = useAction();
+  const home = orgs.find((o) => can(o.role, "editor"));
   return (
     <main className="mx-auto max-w-4xl p-6">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -39,13 +41,28 @@ export default function Projects() {
           >
             Sign out
           </Button>
-          {orgs.some((o) => can(o.role, "editor")) && (
+          {home && (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const p = await api<Project>("/projects/example", { json: { org_id: home!.id } });
+                  await client.invalidateQueries({ queryKey: ["projects"] });
+                  router.push(`/p/${p.id}`);
+                })
+              }
+            >
+              Add example
+            </Button>
+          )}
+          {home && (
             <Button variant="primary" onClick={() => setCreating(true)}>
               New project
             </Button>
           )}
         </div>
       </header>
+      {note}
       {(me.error || projects.error) && !signedOut && <Note kind="error">{errorText(me.error ?? projects.error)}</Note>}
       {projects.isSuccess && !projects.data.length && (
         <div className="rounded-md border border-line bg-white">

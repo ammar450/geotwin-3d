@@ -9,6 +9,7 @@ if suffix := os.environ.get("GEOTWIN_TEST_DB_SUFFIX"):
     os.environ["GEOTWIN_DATABASE_URL"] += suffix
 os.environ["GEOTWIN_ENV"] = "test"
 os.environ["GEOTWIN_JOBS_EAGER"] = "true"
+os.environ["GEOTWIN_EXAMPLE_PROJECT"] = "false"
 os.environ["GEOTWIN_LOGIN_ATTEMPTS_PER_MINUTE"] = "100000"
 
 import pytest  # noqa: E402

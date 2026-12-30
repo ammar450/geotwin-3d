@@ -4,6 +4,7 @@ import math
 import os
 import shutil
 import uuid
+from collections.abc import Callable
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -13,7 +14,13 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import Field
+
+# Imported here, not on first use: two first map tiles at once would break the import.
+from rio_tiler.colormap import cmap
+from rio_tiler.errors import TileOutsideBounds
+from rio_tiler.io import Reader
 from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from .. import rendering
@@ -23,6 +30,7 @@ from ..geo import transform as tf
 from ..geo.crs import describe, is_real, parse_crs, suggest_metric_epsg, vertical_name
 from ..geometry import collection, feature, from_db, to_db
 from ..importers import REGISTRY, UNSUPPORTED, ImportFailed, detect
+from ..importers.base import Format
 from ..jobs import create_job, current_version, note
 from ..models import (
     AnalysisJob,
@@ -31,9 +39,11 @@ from ..models import (
     DatasetVersion,
     Feature,
     Layer,
+    Project,
     Site,
     Survey,
     UploadSession,
+    User,
 )
 from ..security import Db, Editor, Viewer, check_ref, get_in_project
 from ..storage import (
@@ -254,17 +264,46 @@ def complete_upload(a: Editor, upload_id: uuid.UUID, body: CompleteIn, db: Db) -
         fmt = detect(part, u.filename)
     except ImportFailed as e:
         raise HTTPException(422, str(e)) from e
-    if body.dataset_id:
-        ds = get_in_project(db, Dataset, body.dataset_id, a, "Dataset")
+    ds = get_in_project(db, Dataset, body.dataset_id, a, "Dataset") if body.dataset_id else None
+    u.completed = True  # saved together with the dataset
+    return store_file(
+        db,
+        a.project,
+        a.user,
+        u.filename,
+        u.size_bytes,
+        digest,
+        fmt,
+        body,
+        lambda target: os.replace(part, target),
+        ds,
+    )
+
+
+def store_file(
+    db: Session,
+    project: Project,
+    user: User,
+    filename: str,
+    size: int,
+    digest: str,
+    fmt: Format,
+    body: CompleteIn,
+    place: Callable[[Path], Any],
+    ds: Dataset | None = None,
+    style: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Records a checked file as a new dataset, or as a new version of one, and starts its import."""
+    if ds:
         if ds.kind != fmt.kind:
             raise HTTPException(422, f"The new version must also be a {ds.kind} dataset")
         ds.current_version += 1
         ds.status = "pending"
     else:
         ds = Dataset(
-            project_id=a.project.id,
+            project_id=project.id,
             survey_id=body.survey_id,
-            name=body.name or Path(u.filename).stem,
+            name=body.name or Path(filename).stem,
             kind=fmt.kind,
             format=fmt.key,
             license=body.license,
@@ -273,39 +312,42 @@ def complete_upload(a: Editor, upload_id: uuid.UUID, body: CompleteIn, db: Db) -
         )
         db.add(ds)
         db.flush()
-    raw = version_dir(a.project.id, ds.id, ds.current_version) / "raw"
+    if style:
+        db.add(
+            Layer(project_id=project.id, dataset_id=ds.id, name=ds.name, position=1, style=style)
+        )
+    raw = version_dir(project.id, ds.id, ds.current_version) / "raw"
     raw.mkdir(parents=True)
-    os.replace(part, raw / u.filename)
+    place(raw / filename)
     v = DatasetVersion(
         dataset_id=ds.id,
         number=ds.current_version,
-        filename=u.filename,
+        filename=filename,
         sha256=digest,
-        size_bytes=u.size_bytes,
+        size_bytes=size,
         provenance=[],
     )
     note(
         v,
         "upload",
-        filename=u.filename,
+        filename=filename,
         sha256=digest,
-        size_bytes=u.size_bytes,
-        user=str(a.user.id),
+        size_bytes=size,
+        user=str(user.id),
     )
-    u.completed = True
     db.add(v)
     audit(
         db,
-        a.user,
+        user,
         "import",
         "dataset",
         ds.id,
-        a.project,
+        project,
         name=ds.name,
         version=ds.current_version,
         sha256=digest,
     )
-    job = create_job(db, a.project, a.user, "import", {"options": body.options}, ds)
+    job = create_job(db, project, user, "import", {"options": body.options}, ds)
     db.refresh(ds)
     return dataset_out(ds, current_version(db, ds)) | {"job_id": job.id}
 
@@ -732,9 +774,6 @@ EMPTY_PNG = _empty_png()
 def _tile(
     path: Path, z: int, x: int, y: int, style: str, lo: float, hi: float, palette: str
 ) -> Response:
-    from rio_tiler.colormap import cmap
-    from rio_tiler.errors import TileOutsideBounds
-    from rio_tiler.io import Reader
 
     with Reader(str(path)) as r:
         try:
@@ -809,7 +848,6 @@ def raster_tile(
 @router.get("/datasets/{did}/v{number}/terrain/{z}/{x}/{y}")
 def terrain(a: Viewer, did: uuid.UUID, number: int, z: Z, x: int, y: int, db: Db) -> Response:
     """65x65 float32 heights on Cesium's geographic grid. Outside the DEM the height is 0."""
-    from rio_tiler.io import Reader
 
     ds, v, path = _raster(a, did, db)
     if "terrain" not in ds.capabilities:

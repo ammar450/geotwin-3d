@@ -348,7 +348,10 @@ export function StatusBar() {
       <span className="flex-1" />
       <label className="flex shrink-0 items-center gap-1.5">
         Base map
-        <select className="rounded border border-line bg-white" value={basemap} onChange={(e) => set({ basemap: e.target.value as typeof basemap })}>
+        <select className="rounded border border-line bg-white" value={basemap} onChange={(e) => {
+            set({ basemap: e.target.value as typeof basemap });
+            localStorage.setItem("geotwin.basemap", e.target.value);
+          }}>
           <option value="natural">Natural Earth (offline)</option>
           <option value="osm">OpenStreetMap (online)</option>
           <option value="none">None</option>

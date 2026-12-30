@@ -55,6 +55,7 @@ export function LayersPanel({ onUpload }: { onUpload: () => void }) {
       </Section>
       <Section title="Ground in 3D">
         <Select aria-label="Ground in 3D" value={terrain} onChange={(e) => set({ terrain: e.target.value })}>
+          <option value="auto">Automatic: visible terrain, otherwise flat</option>
           <option value="level">Flat, at the lowest data height</option>
           <option value="ellipsoid">Flat, at height zero</option>
           {dems.map((d) => (

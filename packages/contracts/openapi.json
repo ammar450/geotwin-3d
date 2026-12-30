@@ -949,6 +949,21 @@
     "title": "DefectPatch",
     "type": "object"
    },
+   "ExampleIn": {
+    "additionalProperties": false,
+    "properties": {
+     "org_id": {
+      "format": "uuid",
+      "title": "Org Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "org_id"
+    ],
+    "title": "ExampleIn",
+    "type": "object"
+   },
    "FieldDef": {
     "additionalProperties": false,
     "properties": {
@@ -2937,6 +2952,49 @@
      }
     },
     "summary": "Create Project",
+    "tags": [
+     "accounts"
+    ]
+   }
+  },
+  "/api/projects/example": {
+   "post": {
+    "operationId": "create_example_api_projects_example_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExampleIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Example Api Projects Example Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Example",
     "tags": [
      "accounts"
     ]

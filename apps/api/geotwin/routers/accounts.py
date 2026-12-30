@@ -1,5 +1,6 @@
 """Sign-in, organisations, members, workspaces and projects."""
 
+import logging
 import uuid
 from typing import Annotated, Any, Literal
 
@@ -9,6 +10,7 @@ from sqlalchemy import func, or_, select
 
 from ..audit import audit, patch
 from ..config import get_settings
+from ..example import add_example
 from ..geo.crs import require_metric, suggest_metric_epsg
 from ..models import (
     Asset,
@@ -40,6 +42,7 @@ from ..security import (
     verify_password,
 )
 
+log = logging.getLogger("geotwin.accounts")
 router = APIRouter()
 Name = Annotated[str, Field(min_length=1, max_length=200)]
 Role = Literal["viewer", "inspector", "editor", "admin", "owner"]
@@ -100,6 +103,12 @@ def register(body: Register, response: Response, request: Request, db: Db) -> di
     audit(db, user, "register", "user", user.id, org_id=org.id)
     _cookie(response, start_session(db, user))
     db.commit()
+    if get_settings().example_project:
+        try:
+            add_example(db, org.id, user)
+        except Exception:  # an account without the example is better than no account
+            db.rollback()
+            log.exception("The example project could not be created")
     return _user(user)
 
 
@@ -358,6 +367,21 @@ def create_project(body: ProjectIn, user: CurrentUser, db: Db) -> dict[str, Any]
         role = "admin"
     audit(db, user, "create", "project", p.id, p, name=p.name)
     db.commit()
+    return project_out(p, role)
+
+
+class ExampleIn(Body):
+    org_id: uuid.UUID
+
+
+@router.post("/projects/example", status_code=201)
+def create_example(body: ExampleIn, user: CurrentUser, db: Db) -> dict[str, Any]:
+    role = require_org(db, body.org_id, user, "editor")
+    p = add_example(db, body.org_id, user)
+    if rank(role) < rank("admin"):
+        db.add(ProjectMember(project_id=p.id, user_id=user.id, role="admin"))
+        db.commit()
+        role = "admin"
     return project_out(p, role)
 
 

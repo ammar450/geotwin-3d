@@ -45,7 +45,7 @@ interface State {
   target: { bounds: Bounds; n: number } | null;
   cursor: Position3 | null;
   basemap: "natural" | "osm" | "none";
-  terrain: "level" | "ellipsoid" | string;
+  terrain: "auto" | "level" | "ellipsoid" | string;
   clip: Clip;
   survey: string | null;
   compare: { before: string; after: string; position: number } | null;
@@ -84,7 +84,7 @@ const initial = {
   target: null,
   cursor: null,
   basemap: "natural" as const,
-  terrain: "level",
+  terrain: "auto",
   clip: { enabled: false, top: null, azimuth: null, offset: 0 },
   survey: null,
   compare: null,

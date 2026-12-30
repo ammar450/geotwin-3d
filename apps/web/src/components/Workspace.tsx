@@ -10,15 +10,16 @@ import { AssetsPanel } from "@/panels/AssetsPanel";
 import { InspectPanel } from "@/panels/InspectPanel";
 import { JobsPanel, useJobWatcher } from "@/panels/JobsPanel";
 import { LayersPanel } from "@/panels/LayersPanel";
+import { GeorefDialog } from "@/panels/GeorefDialog";
 import { UploadDialog } from "@/panels/UploadDialog";
 import { ClipBar, DrawBar, StatusBar, Swipe, TimeBar, TopBar } from "./Bars";
 import { Inspector } from "./Inspector";
-import { Empty, IconButton, Note } from "./ui";
+import { Button, Empty, IconButton, Note } from "./ui";
 import { api, ApiError, errorText } from "@/lib/api";
 import { boundsOf, merge } from "@/lib/geo";
-import { ProjectContext, useAssetMap, useDatasets, useJobs } from "@/lib/queries";
+import { ProjectContext, useAssetMap, useDatasets, useJobs, useProject } from "@/lib/queries";
 import { type Panel, useStore } from "@/lib/store";
-import type { Project } from "@/lib/types";
+import { can, type Project } from "@/lib/types";
 
 const CesiumView = dynamic(() => import("@/map/CesiumView"), { ssr: false });
 const MapView = dynamic(() => import("@/map/MapView"), { ssr: false });
@@ -118,6 +119,54 @@ function useShortcuts(zoomAll: () => void, help: () => void) {
   }, []);
 }
 
+/** Explains an empty globe: no data yet, still importing, or waiting for a coordinate system. */
+function NothingToSee({ onUpload }: { onUpload: () => void }) {
+  const project = useProject();
+  const datasets = useDatasets();
+  const assets = useAssetMap();
+  const [locate, setLocate] = useState<string | null>(null);
+  const list = datasets.data ?? [];
+  const lost = list.filter((d) => d.status === "needs_crs");
+  const target = list.find((d) => d.id === locate);
+  const seen = !datasets.isSuccess || !assets.isSuccess || list.some((d) => d.render.bounds) || assets.data.features.length > 0;
+  if (target) return <GeorefDialog dataset={target} onClose={() => setLocate(null)} />;
+  if (seen) return null;
+  const working = list.some((d) => d.status === "pending" || d.status === "processing");
+  const editor = can(project.role, "editor");
+  return (
+    <div role="status" className="absolute left-1/2 top-6 z-10 w-96 max-w-[90%] -translate-x-1/2 space-y-3 rounded-md border border-line bg-white p-4 text-sm shadow-lg">
+      {working ? (
+        <p>Your data is being imported. It appears here when it is ready.</p>
+      ) : lost.length ? (
+        <>
+          <p>
+            <b>{lost[0]!.name}</b> cannot be shown yet: the file does not say which coordinate system it uses.
+          </p>
+          {editor && (
+            <Button variant="primary" onClick={() => setLocate(lost[0]!.id)}>
+              Choose coordinate system
+            </Button>
+          )}
+        </>
+      ) : (
+        <>
+          <p>This project has no data to show, so you only see the globe.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {editor && (
+              <Button variant="primary" onClick={onUpload}>
+                Import data
+              </Button>
+            )}
+            <Link className="text-brand underline" href="/projects">
+              Open another project
+            </Link>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Desk() {
   const { mode, panel, set, notice } = useStore();
   const [open, setOpen] = useState(true);
@@ -126,6 +175,10 @@ function Desk() {
   const zoomAll = useZoomAll();
   useShortcuts(zoomAll, () => setHelp(true));
   useJobWatcher();
+  useEffect(() => {
+    const saved = localStorage.getItem("geotwin.basemap");
+    if (saved === "natural" || saved === "osm" || saved === "none") useStore.setState({ basemap: saved });
+  }, []);
   const busy = useJobs().data?.filter((j) => j.status === "queued" || j.status === "running").length ?? 0;
   return (
     <div className="flex h-full flex-col">
@@ -170,6 +223,7 @@ function Desk() {
             </div>
           )}
           <DrawBar />
+          <NothingToSee onUpload={() => setUpload(true)} />
           {notice && <Toast key={notice.n} {...notice} />}
         </main>
         <Inspector />

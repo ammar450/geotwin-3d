@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     jobs_eager: bool = False
 
     allow_registration: bool = True
+    # New organizations start with a small real example project.
+    example_project: bool = True
     session_hours: int = 12
     cookie_secure: bool = False
     cors_origins: list[str] = Field(default_factory=list)

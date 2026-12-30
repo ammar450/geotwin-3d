@@ -156,7 +156,7 @@ export default function CesiumView() {
     };
   }, [scene, basemap]);
 
-  const ground = shown.find((s) => s.dataset.id === terrain)?.dataset;
+  const ground = shown.find((s) => (terrain === "auto" ? s.dataset.status === "ready" && s.dataset.meta.role === "dem" : s.dataset.id === terrain))?.dataset;
   useEffect(() => {
     if (!scene) return;
     const { C, widget } = scene;
