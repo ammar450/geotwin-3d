@@ -1,0 +1,75 @@
+{
+ "viewport": "1440x900",
+ "projects": {
+  "small": {
+   "overview": {
+    "ready_ms": 2404,
+    "points_drawn": 125371,
+    "fps_median": 30.4,
+    "fps_slowest_5_percent": 24.3
+   },
+   "detail": {
+    "ready_ms": 732,
+    "points_drawn": 271268,
+    "fps_median": 19.9,
+    "fps_slowest_5_percent": 16.4
+   },
+   "transferred_mb": 6.8,
+   "js_heap_mb": 94,
+   "tiles_gpu_mb": 9
+  },
+  "medium": {
+   "overview": {
+    "ready_ms": 1473,
+    "points_drawn": 58593,
+    "fps_median": 31.2,
+    "fps_slowest_5_percent": 22.3
+   },
+   "detail": {
+    "ready_ms": 1461,
+    "points_drawn": 1088415,
+    "fps_median": 13.3,
+    "fps_slowest_5_percent": 11.8
+   },
+   "transferred_mb": 19.6,
+   "js_heap_mb": 129,
+   "tiles_gpu_mb": 25
+  },
+  "large": {
+   "overview": {
+    "ready_ms": 1391,
+    "points_drawn": 59680,
+    "fps_median": 30.9,
+    "fps_slowest_5_percent": 23.3
+   },
+   "detail": {
+    "ready_ms": 1467,
+    "points_drawn": 253775,
+    "fps_median": 20.4,
+    "fps_slowest_5_percent": 16.8
+   },
+   "transferred_mb": 3.8,
+   "js_heap_mb": 116,
+   "tiles_gpu_mb": 6
+  },
+  "dresden": {
+   "overview": {
+    "ready_ms": 1556,
+    "points_drawn": 0,
+    "fps_median": 36.2,
+    "fps_slowest_5_percent": 27.4
+   },
+   "detail": {
+    "ready_ms": 68,
+    "points_drawn": 0,
+    "fps_median": 32.1,
+    "fps_slowest_5_percent": 27.2
+   },
+   "transferred_mb": 12.2,
+   "js_heap_mb": 111,
+   "tiles_gpu_mb": 11
+  }
+ },
+ "renderer": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+ "errors": []
+}

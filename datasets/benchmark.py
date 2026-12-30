@@ -21,6 +21,8 @@ from pathlib import Path
 
 from load_demo import HERE, Api
 
+# cgroup v2, then v1. The kernel counts file cache too, so this is an upper bound.
+PEAK = "cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes"
 SIZES = {"small": 250_000, "medium": 2_000_000, "large": 10_000_000}
 
 
@@ -69,17 +71,17 @@ def main():
                 d = api.upload(f, epoch, synthetic=True)
                 ids.append(d["id"])
                 if epoch == "before":
-                    row |= {"points": d["stats"].get("points") or d["meta"].get("points"),
-                            "file_mb": round(f.stat().st_size / 1e6, 1),
+                    row |= {"points": d["meta"]["points"], "file_mb": round(f.stat().st_size / 1e6, 1),
                             "upload_and_import_s": round(time.perf_counter() - t, 1)}
         jobs = api("/jobs")
         jobs = jobs.get("items", jobs) if isinstance(jobs, dict) else jobs
         row["import_s"] = seconds(next(j for j in jobs if j["kind"] == "import"))
-        api.run("cloud_change", before_id=ids[0], after_id=ids[1])
+        r = api.run("cloud_change", before_id=ids[0], after_id=ids[1])
+        row["points_compared"] = r["values"]["points_ref"]  # large clouds are sampled
         jobs = api("/jobs")
         jobs = jobs.get("items", jobs) if isinstance(jobs, dict) else jobs
         row["change_s"] = seconds(next(j for j in jobs if j["kind"] == "analysis:cloud_change"))
-        row["worker_peak_mb"] = round(int(compose("exec", "-T", "worker", "cat", "/sys/fs/cgroup/memory.peak")) / 1e6)
+        row["worker_peak_mb"] = round(int(compose("exec", "-T", "worker", "sh", "-c", PEAK)) / 1e6)
         row["api"] = {"datasets": latency(api, "/datasets"), "assets": latency(api, "/assets?limit=50")}
         out["sizes"][size] = row
         print(size, json.dumps(row), flush=True)

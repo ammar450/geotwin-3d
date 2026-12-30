@@ -651,7 +651,8 @@ def model_server(monkeypatch):
 def test_a_configured_model_sees_the_question_but_no_records(owner, model_server):
     seen, reply = model_server
     ok(
-        owner.post(f"{owner.p}/assets", json={"code": "SECRET-77", "name": "Confidential valve"}), 201
+        owner.post(f"{owner.p}/assets", json={"code": "SECRET-77", "name": "Confidential valve"}),
+        201,
     )
     ask = lambda q: ok(owner.post(f"{owner.p}/assistant", json={"question": q}))  # noqa: E731
 

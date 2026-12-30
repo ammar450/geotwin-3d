@@ -1,0 +1,66 @@
+{
+ "date": "2026-12-30",
+ "client": "Windows-11-10.0.26300-SP0",
+ "sizes": {
+  "small": {
+   "project": "17bd1bbc-64db-4641-b078-8613d319c5fa",
+   "file_mb": 1.7,
+   "upload_and_import_s": 4.4,
+   "import_s": 0.56,
+   "points": 206500,
+   "change_s": 2.3,
+   "worker_peak_mb": 523,
+   "api": {
+    "datasets": {
+     "median_ms": 9.7,
+     "p95_ms": 16.8
+    },
+    "assets": {
+     "median_ms": 9.2,
+     "p95_ms": 10.6
+    }
+   },
+   "points_compared": 206500
+  },
+  "medium": {
+   "project": "008f2f6d-6c03-4f6b-8d86-a978deefc20f",
+   "file_mb": 13.3,
+   "upload_and_import_s": 6.4,
+   "import_s": 4.16,
+   "points": 1652878,
+   "change_s": 31.53,
+   "worker_peak_mb": 933,
+   "api": {
+    "datasets": {
+     "median_ms": 19.3,
+     "p95_ms": 47.3
+    },
+    "assets": {
+     "median_ms": 22.1,
+     "p95_ms": 32.2
+    }
+   },
+   "points_compared": 1652878
+  },
+  "large": {
+   "project": "db05ddaf-f137-4ad8-b1f7-83dcc63825c7",
+   "file_mb": 66.2,
+   "upload_and_import_s": 33.6,
+   "import_s": 29.72,
+   "points": 8263929,
+   "change_s": 90.55,
+   "worker_peak_mb": 2111,
+   "api": {
+    "datasets": {
+     "median_ms": 13.1,
+     "p95_ms": 17.8
+    },
+    "assets": {
+     "median_ms": 12.0,
+     "p95_ms": 13.1
+    }
+   },
+   "points_compared": 4000000
+  }
+ }
+}
