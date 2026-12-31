@@ -1,13 +1,32 @@
 # GeoTwin 3D
 
+[![CI](https://github.com/ammar450/geotwin-3d/actions/workflows/ci.yml/badge.svg)](https://github.com/ammar450/geotwin-3d/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+
 An open-source workspace for 3D GIS and digital twins. Import point clouds, models, terrain and
 vector data, register assets, inspect them, compare surveys over time and export reports. It runs on
 your own machine and needs no paid service, GPU or internet connection after the first build.
 
-![Central Dresden with LoD2 buildings, terrain and aerial photo](docs/screenshots/dresden-presentation.jpg)
+![Central Dresden with LoD2 buildings, terrain and aerial photo](docs/media/dresden.jpg)
 
 *Data: © GeoSN, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0). Map around it: © OpenStreetMap contributors. The
 buildings are untextured models with the 20 cm aerial photo laid over them, so walls repeat the roof edge.*
+
+**[Watch the walkthrough](docs/media/demo.mp4)** (1:39, no sound). Its flyovers were rendered frame by frame, so
+they look smoother than live use, and loading time was cut.
+
+## What it is useful for
+
+Survey data often ends up in separate tools: one for point clouds, one for GIS layers, one for BIM, and
+spreadsheets for inspections. GeoTwin 3D keeps them in one georeferenced scene.
+
+- **Inspect infrastructure**: open a bridge or building, mark a defect at its position in 3D, create the repair
+  task and hand over a PDF report.
+- **Follow a site over time**: compare two laser scans or terrain models and get the changed areas and volumes.
+- **Keep an asset inventory**: turn the buildings of a city model into records with your own fields and history.
+- **Show a project**: present terrain, aerial photos, photo meshes and Gaussian splats in the browser.
+
+It reports differences in shape. It does not decide whether something is damaged.
 
 ## Start
 
@@ -45,9 +64,14 @@ python datasets/load_demo.py dresden --email you@example.org
 
 [docs/FEATURES.md](docs/FEATURES.md) lists what is tested, partial or missing.
 
-![Change between two surveys of a synthetic yard](docs/screenshots/change-detection.png)
+## Pictures
 
-*Synthetic data: red is higher than before, purple has no counterpart in the older survey.*
+| | |
+|---|---|
+| ![Photo mesh of a bunker](docs/media/photo-mesh.jpg) | ![Building facade as Gaussian splats](docs/media/splats.jpg) |
+| Photo mesh, 743,000 triangles. Bunker LO36 by matousekfoto, CC BY 4.0 | 642,575 Gaussian splats. GSPB 07 by Luigi Barazzetti, Politecnico di Milano, CC BY 4.0 |
+| ![Change between two laser scans](docs/media/change.jpg) | ![Asset record of a building](docs/media/asset-record.jpg) |
+| AHN3 to AHN5 near Delft: red is higher, purple has no counterpart. Data: AHN, GeoTiles.nl / TU Delft, CC BY 4.0 | Building record. The inspection is synthetic. Data: © GeoSN, dl-de/by-2-0; © OpenStreetMap contributors |
 
 ## Documentation
 
