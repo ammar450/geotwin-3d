@@ -53,7 +53,7 @@ jobs:
   deployment:
     needs: [backend, web]
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -64,7 +64,10 @@ jobs:
       - run: pip install -r apps/api/requirements.lock && python datasets/make_synthetic.py
       - run: npm ci && npx playwright install --with-deps chromium && npx playwright test
         working-directory: apps/web
-        env: { GEOTWIN_URL: "http://localhost:3080" }
+        env: { GEOTWIN_URL: "http://localhost:3080", GEOTWIN_SOFTWARE_3D: "1" }
       - run: sh infra/scripts/backup.sh backups/ci && sh infra/scripts/restore.sh backups/ci --yes
       - if: failure()
         run: docker compose logs --tail 200
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: browser-tests, path: apps/web/test-results, retention-days: 7 }

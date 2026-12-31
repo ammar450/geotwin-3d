@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { lighten, slow } from "./slow";
 
 const data = process.env.GEOTWIN_FIXTURES ?? join(__dirname, "../../../datasets/generated");
 const truth = JSON.parse(readFileSync(join(data, "truth.json"), "utf8"));
@@ -12,6 +13,7 @@ const problems: string[] = [];
 
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage();
+  await lighten(page);
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
 });
@@ -33,7 +35,7 @@ const settled = () =>
     type T = { tilesLoaded: boolean };
     const g = (window as unknown as { __geotwin3d?: { tilesets: Map<string, T> } }).__geotwin3d;
     return !!g && g.tilesets.size > 0 && [...g.tilesets.values()].every((t) => t.tilesLoaded);
-  }, null, { timeout: 60_000 });
+  }, null, { timeout: 60_000 * slow });
 
 async function importFile(file: string, options: { survey?: string } = {}) {
   await panel("Layers");
@@ -46,7 +48,7 @@ async function importFile(file: string, options: { survey?: string } = {}) {
   await d.getByRole("button", { name: "Import" }).click();
   await expect(d).toBeHidden();
   await panel("Layers");
-  await expect(page.getByRole("listitem").filter({ hasText: file.replace(/\..*/, "") }).filter({ hasText: "synthetic" })).toContainText(/LAS|LAZ|GEOTIFF|IFC/i, { timeout: 60_000 });
+  await expect(page.getByRole("listitem").filter({ hasText: file.replace(/\..*/, "") }).filter({ hasText: "synthetic" })).toContainText(/LAS|LAZ|GEOTIFF|IFC/i, { timeout: 60_000 * slow });
 }
 
 test("creates an account and a project", async () => {
@@ -209,7 +211,7 @@ test("compares the two surveys", async () => {
   await page.getByLabel("Before", { exact: true }).selectOption({ label: "yard-before" });
   await page.getByLabel("After", { exact: true }).selectOption({ label: "yard-after" });
   await page.getByRole("button", { name: "Run", exact: true }).click();
-  await page.getByRole("button", { name: "Show result" }).click({ timeout: 90_000 });
+  await page.getByRole("button", { name: "Show result" }).click({ timeout: 90_000 * slow });
   const details = page.getByRole("complementary", { name: "Details" });
   await expect(details).toContainText("not a finding of damage");
   await settled();
@@ -224,7 +226,7 @@ test("computes the volume difference that the scene was built with", async () =>
   await page.getByLabel("Before", { exact: true }).selectOption({ label: "yard-before-dtm" });
   await page.getByLabel("After", { exact: true }).selectOption({ label: "yard-after-dtm" });
   await page.getByRole("button", { name: "Run", exact: true }).click();
-  await page.getByRole("button", { name: "Show result" }).click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Show result" }).click({ timeout: 60_000 * slow });
   const value = page.locator("dt", { hasText: /^Fill$/ }).first().locator("xpath=following-sibling::dd[1]");
   const m3 = Number((await value.innerText()).replace(/[^\d.]/g, ""));
   expect(Math.abs(m3 - truth.stockpile_growth_m3)).toBeLessThan(truth.stockpile_growth_m3 * 0.005);

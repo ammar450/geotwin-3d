@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { lighten, slow } from "./slow";
 
 // Uses the example project that every new organization gets. All its data is bundled.
 test.describe.configure({ mode: "serial" });
@@ -12,7 +13,7 @@ const settled = () =>
     const g = (window as unknown as { __geotwin3d?: Three }).__geotwin3d;
     g?.widget.scene.requestRender();
     return !!g && g.widget.scene.globe.tilesLoaded && [...g.tilesets.values()].every((t) => t.tilesLoaded);
-  }, null, { timeout: 40_000 });
+  }, null, { timeout: 40_000 * slow });
 const mode = (name: string) => page.getByLabel("Show", { exact: true }).selectOption({ label: name });
 /** Number of clearly different colours in the 3D view: a blank or failed view has only a few. */
 const colours = async () => {
@@ -30,6 +31,7 @@ const colours = async () => {
 
 test.beforeAll(async ({ browser, baseURL }) => {
   page = await browser.newPage();
+  await lighten(page);
   page.on("pageerror", (e) => problems.push(e.message));
   // Offline: everything that is not this application is cut off and noted.
   await page.route((u) => u.origin !== new URL(baseURL!).origin && u.protocol.startsWith("http"), (r) => {
@@ -53,11 +55,11 @@ test("shows terrain, photo and buildings without internet", async () => {
     const [p] = (await (await page.request.get("/api/projects")).json()) as { id: string }[];
     const d = p ? ((await (await page.request.get(`/api/projects/${p.id}/datasets`)).json()) as { status: string }[]) : [];
     return d.filter((x) => x.status === "ready").length;
-  }, { timeout: 50_000 }).toBe(3);
+  }, { timeout: 50_000 * slow }).toBe(3);
   await page.getByRole("link", { name: /Example: Dresden/ }).first().click();
   await page.getByRole("button", { name: "View", exact: true }).click();
   await settled();
-  await expect.poll(colours, { timeout: 20_000 }).toBeGreaterThan(60);
+  await expect.poll(colours, { timeout: 20_000 * slow }).toBeGreaterThan(60);
   expect(outside).toEqual([]);
 });
 
@@ -72,7 +74,7 @@ test("places the ground at the height of the source data", async () => {
         return g.widget.scene.globe.getHeight(g.C.Cartographic.fromDegrees(x!, y!)) ?? NaN;
       }, [lon, lat]);
     // The ground refines step by step. In the end it has to be right.
-    await expect.poll(async () => Math.abs((await drawn()) - height), { timeout: 20_000 }).toBeLessThan(0.3);
+    await expect.poll(async () => Math.abs((await drawn()) - height), { timeout: 20_000 * slow }).toBeLessThan(0.3);
   }
 });
 
@@ -80,16 +82,16 @@ test("switches between modes", async () => {
   for (const name of ["Street map", "High-resolution aerial", "Terrain", "Semantic 3D city"]) {
     await mode(name);
     await settled();
-    await expect.poll(colours, { timeout: 20_000, message: name }).toBeGreaterThan(name === "Street map" ? 8 : 25);
+    await expect.poll(colours, { timeout: 20_000 * slow, message: name }).toBeGreaterThan(name === "Street map" ? 8 : 25);
   }
   await expect(page.getByRole("option", { name: /Gaussian splats \(needs/ })).toBeDisabled();
 });
 
 test("reports a map service that does not answer and keeps working", async () => {
   await page.getByLabel("Base map").first().selectOption({ label: "OpenStreetMap" });
-  await expect(page.getByText(/does not answer/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/does not answer/)).toBeVisible({ timeout: 20_000 * slow });
   expect(outside.length).toBeGreaterThan(0);
-  await expect.poll(colours, { timeout: 20_000 }).toBeGreaterThan(25);
+  await expect.poll(colours, { timeout: 20_000 * slow }).toBeGreaterThan(25);
   await page.getByLabel("Base map").first().selectOption("auto");
 });
 
@@ -97,7 +99,7 @@ test("reports a map service that accepts requests but never answers", async () =
   const osm = (u: URL) => u.host === "tile.openstreetmap.org";
   await page.route(osm, () => {});
   await page.getByLabel("Base map").first().selectOption({ label: "OpenStreetMap" });
-  await expect(page.getByText(/answers slowly/)).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText(/answers slowly/)).toBeVisible({ timeout: 25_000 * slow });
   await page.getByLabel("Base map").first().selectOption("auto");
   await page.unroute(osm);
 });
@@ -108,19 +110,19 @@ test("survives missing and damaged tiles", async () => {
   await page.route(broken, (r) => (hit++ % 2 ? r.fulfill({ status: 200, contentType: "image/png", body: "damaged" }) : r.fulfill({ status: 404 })));
   await page.reload();
   await expect(page.getByTestId("view-3d")).toBeVisible();
-  await expect.poll(() => hit, { timeout: 30_000 }).toBeGreaterThan(3);
+  await expect.poll(() => hit, { timeout: 30_000 * slow }).toBeGreaterThan(3);
   await expect(page.getByText(/2D map still works/)).toHaveCount(0);
   await page.unroute(broken);
   await page.reload();
   await page.getByRole("button", { name: "View", exact: true }).click();
   await settled();
-  await expect.poll(colours, { timeout: 20_000 }).toBeGreaterThan(60);
+  await expect.poll(colours, { timeout: 20_000 * slow }).toBeGreaterThan(60);
 });
 
 test("saves a sharp picture from the presentation view", async () => {
   await page.getByRole("button", { name: "Presentation view" }).click();
   await expect(page.getByRole("toolbar", { name: "Presentation" })).toBeVisible();
-  const [file] = await Promise.all([page.waitForEvent("download", { timeout: 40_000 }), page.getByRole("button", { name: "Save picture" }).click()]);
+  const [file] = await Promise.all([page.waitForEvent("download", { timeout: 40_000 * slow }), page.getByRole("button", { name: "Save picture" }).click()]);
   const { readFileSync } = await import("node:fs");
   const png = readFileSync(await file.path());
   expect(png.readUInt32BE(16)).toBeGreaterThan(1440);
