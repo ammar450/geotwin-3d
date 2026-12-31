@@ -10,10 +10,12 @@ import numpy as np
 from numpy.lib.format import open_memmap
 
 from ..config import get_settings
+from ..geo.splats import FIELDS, SH_COEFFICIENTS, Splats, decode_spz
 from .base import Ctx, ImportFailed, Outcome, register
 
 CHUNK = 1_000_000
 PREVIEW_POINTS = 150_000
+SH_C0 = 0.28209479177387814
 CAPS = ["pointcloud", "elevation", "profile", "cross_section", "gridding", "clearance", "change"]
 
 
@@ -172,28 +174,96 @@ def ply(ctx: Ctx) -> Outcome:
     return Outcome(meta, None, None, CAPS, notes)
 
 
-@register(
-    "gsplat",
-    "Gaussian splats (PLY)",
-    "pointcloud",
-    (".ply",),
-    "Shown as coloured splat centres, not as rendered splats",
-)
+def _save_splats(ctx: Ctx, s: Splats) -> Outcome:
+    n = len(s)
+    ok = np.isfinite(s.xyz).all(1) & np.isfinite(s.scale).all(1) & np.isfinite(s.rotation).all(1)
+    if not ok.all():
+        s = s.take(np.flatnonzero(ok))
+    if not len(s):
+        raise ImportFailed("The file contains no valid splats")
+    notes = ["Splats are optimised for appearance. Do not use them for precise measurements."]
+    if len(s) < n:
+        notes.append(f"{n - len(s):,} splats were invalid and were left out.")
+    np.savez(ctx.norm / "splats.npz", **{k: getattr(s, k) for k in FIELDS})
+    rgb = ((0.5 + SH_C0 * s.color).clip(0, 1) * 255).astype("u1")
+    # A few splats far away are normal. They must not decide what the camera looks at.
+    lo, hi = np.quantile(s.xyz, [0.01, 0.99], axis=0)
+    inner = np.flatnonzero(((s.xyz >= lo) & (s.xyz <= hi)).all(1))
+    write_preview(ctx.render, s.xyz[inner], rgb[inner], len(inner), lo, hi)
+    meta = {
+        "splats": len(s),
+        "harmonic_degree": s.degree,
+        "bounds": [*lo.tolist(), *hi.tolist()],
+        "bounds_cover": "98 % of the splats on each axis",
+    }
+    return Outcome(meta, None, None, ["splats"], notes)
+
+
+@register("gsplat", "Gaussian splats (PLY)", "splat", (".ply",))
 def gsplat(ctx: Ctx) -> Outcome:
     xyz, raw, _ = _ply_vertices(ctx)
     if raw is None:
         raise ImportFailed("The Gaussian PLY has no readable vertex attributes")
-    sh = np.column_stack([np.asarray(raw[f"f_dc_{i}"]).ravel() for i in range(3)])
-    rgb = ((0.5 + 0.28209479177387814 * sh).clip(0, 1) * 255).astype("u1")
-    w = Writer(ctx, len(xyz), True, False, False)
-    for i in range(0, len(xyz), CHUNK):
-        w.add(xyz[i : i + CHUNK], rgb[i : i + CHUNK])
-    meta, notes = w.finish({"gaussians": len(xyz)})
-    notes.append(
-        "Splats are displayed as coloured centres. Their positions are optimised for appearance, "
-        "so do not use them for precise measurements."
+
+    def read(*names: str) -> np.ndarray:
+        try:
+            return np.column_stack([np.asarray(raw[x], "f4").ravel() for x in names])
+        except (KeyError, ValueError) as e:
+            raise ImportFailed(f"The Gaussian PLY lacks the attribute {e}") from e
+
+    have = (
+        {k for k in raw if k.startswith("f_rest_")}
+        if isinstance(raw, dict)
+        else {k for k in (raw.dtype.names or ()) if k.startswith("f_rest_")}
     )
-    return Outcome(meta, None, None, ["pointcloud"], notes)
+    k = len(have) // 3
+    if len(have) != 3 * k or k not in SH_COEFFICIENTS:
+        raise ImportFailed("The spherical harmonics of the Gaussian PLY are incomplete")
+    sh = np.zeros((len(xyz), k, 3), "f4")
+    for c in range(3):  # stored per colour channel
+        for i in range(k):
+            sh[:, i, c] = read(f"f_rest_{c * k + i}")[:, 0]
+    return _save_splats(
+        ctx,
+        Splats(
+            xyz,
+            read("f_dc_0", "f_dc_1", "f_dc_2"),
+            1 / (1 + np.exp(-read("opacity")[:, 0].clip(-30, 30))),
+            read("scale_0", "scale_1", "scale_2"),
+            read("rot_1", "rot_2", "rot_3", "rot_0"),
+            sh,
+        ),
+    )
+
+
+@register("splat", "Gaussian splats (.splat)", "splat", (".splat",), "Colours without view effects")
+def splat(ctx: Ctx) -> Outcome:
+    size = ctx.src.stat().st_size
+    if size % 32 or size // 32 > get_settings().max_points:
+        raise ImportFailed("The .splat file is damaged or too large")
+    d = np.fromfile(ctx.src, [("p", "<f4", 3), ("s", "<f4", 3), ("c", "u1", 4), ("r", "u1", 4)])
+    if not (np.isfinite(d["s"]).all() and (d["s"] >= 0).all()):
+        raise ImportFailed("The file does not contain Gaussian splats")
+    return _save_splats(
+        ctx,
+        Splats(
+            d["p"].astype("f8"),
+            (d["c"][:, :3] / 255 - 0.5) / SH_C0,
+            d["c"][:, 3] / 255,
+            np.log(np.maximum(d["s"], 1e-9)),
+            (d["r"][:, [1, 2, 3, 0]].astype("f4") - 128) / 128,
+            np.zeros((len(d), 0, 3), "f4"),
+        ),
+    )
+
+
+@register("spz", "Gaussian splats (SPZ)", "splat", (".spz",), "Versions 2 and 3")
+def spz(ctx: Ctx) -> Outcome:
+    try:
+        s = decode_spz(ctx.src.read_bytes(), get_settings().max_points)
+    except ValueError as e:
+        raise ImportFailed(str(e)) from e
+    return _save_splats(ctx, s)
 
 
 def _e57_chunks(e57: Any) -> Iterator[tuple[np.ndarray, Any, Any]]:

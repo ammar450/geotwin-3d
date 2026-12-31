@@ -14,6 +14,18 @@ start once with `GEOTWIN_ALLOW_REGISTRATION=true`. Only the gateway has a port, 
 Set `WORKER_MEMORY`, `WORKER_CPUS` and `WORKER_CONCURRENCY` to fit your machine. There is no GPU
 profile, because nothing in this version uses a GPU on the server.
 
+## Maps
+
+- **Offline street maps**: put a `.pmtiles` file with Protomaps layers into the folder `basemaps` of
+  the storage volume. It appears as a light and a dark map in every project.
+- **Online services**: add the host to `GEOTWIN_MAP_HOSTS` and restart. Editors can then add XYZ, TMS,
+  WMS or WMTS addresses under View. Check the terms of each service. The public OpenStreetMap
+  server is meant for light use only.
+- **Google Photorealistic 3D**: set `GEOTWIN_GOOGLE_MAPS_KEY`. Google charges for use, so read its
+  current prices and set a quota first. The browser sees the key: restrict it to your website. The
+  tiles are only shown, never stored, measured or analysed. This was not tested with a real key.
+- **Cesium ion imagery**: set `GEOTWIN_CESIUM_ION_TOKEN`. Not tested with a real token either.
+
 ## Operation
 
 - `/api/health/live` and `/api/health/ready` report state. `/metrics` is only reachable inside the
@@ -50,4 +62,6 @@ This was done on 2026-12-30. All 29 tables and 398 files were identical to the o
 | Import stops at a memory error | Raise `WORKER_MEMORY`, or thin the cloud first |
 | Password error of the database after changing `.env` | PostgreSQL keeps the password from the first start. Change it with `ALTER USER` |
 | 3D view is slow | Check `chrome://gpu`. Without hardware acceleration the browser draws in software |
+| A map "does not answer" or "answers slowly" | The service has a problem. Choose an offline map under View |
+| The first view of a city takes long | Switch off the photo over the roofs in the layer settings |
 | Sign-in does not last | `GEOTWIN_COOKIE_SECURE=true` needs HTTPS |

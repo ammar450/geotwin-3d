@@ -692,8 +692,8 @@ def test_new_organizations_start_with_a_visible_example(new_client, monkeypatch)
     ok(c.post("/api/auth/register", json=body | {"organization": "Ex"}), 201)
     (p,) = ok(c.get("/api/projects"))
     data = {d["name"]: d for d in ok(c.get(f"/api/projects/{p['id']}/datasets"))}
-    assert set(data) == {"Terrain", "Buildings"}
-    assert [(d["status"], d["error"]) for d in data.values()] == [("ready", None)] * 2
+    assert set(data) == {"Aerial photo, 19 March 2024", "Buildings", "Terrain"}
+    assert [(d["status"], d["error"]) for d in data.values()] == [("ready", None)] * 3
     assert all("GeoSN" in d["attribution"] for d in data.values()), data
     west, south, _, east, north, _ = data["Buildings"]["render"]["bounds"]
     assert 13.7 < west < east < 13.76 and 51.03 < south < north < 51.07

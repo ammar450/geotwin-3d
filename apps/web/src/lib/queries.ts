@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FeatureCollection } from "geojson";
 import { createContext, useCallback, useContext } from "react";
 import { api } from "./api";
+import type { MapConfig } from "./render";
 import type { Asset, AssetType, Dataset, Defect, Inspection, Job, Layer, Me, Person, Project, ResultBrief, Survey, Task, Template, Tool } from "./types";
 
 export const ProjectContext = createContext<Project | null>(null);
@@ -28,6 +29,7 @@ export function useRefresh() {
   return useCallback((...heads: string[]) => Promise.all(heads.map((h) => client.invalidateQueries({ queryKey: ["p", id, h] }))), [client, id]);
 }
 
+export const useMapConfig = () => useP<MapConfig>("basemaps");
 export const useDatasets = () => useP<Dataset[]>("datasets");
 export const useLayers = () => useP<Layer[]>("layers");
 export const useSurveys = () => useP<Survey[]>("surveys");

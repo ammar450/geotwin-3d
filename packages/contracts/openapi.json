@@ -1868,6 +1868,109 @@
     "title": "RoleIn",
     "type": "object"
    },
+   "ServiceIn": {
+    "additionalProperties": false,
+    "description": "A map service. Its address must use a host the operator allows.",
+    "properties": {
+     "attribution": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Attribution",
+      "type": "string"
+     },
+     "bounds": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "number"
+        },
+        "maxItems": 4,
+        "minItems": 4,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bounds"
+     },
+     "format": {
+      "default": "image/jpeg",
+      "enum": [
+       "image/png",
+       "image/jpeg"
+      ],
+      "title": "Format",
+      "type": "string"
+     },
+     "group": {
+      "default": "aerial",
+      "enum": [
+       "street",
+       "satellite",
+       "aerial"
+      ],
+      "title": "Group",
+      "type": "string"
+     },
+     "layer": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Layer",
+      "type": "string"
+     },
+     "matrix_set": {
+      "default": "GoogleMapsCompatible",
+      "maxLength": 100,
+      "title": "Matrix Set",
+      "type": "string"
+     },
+     "max_zoom": {
+      "default": 19,
+      "maximum": 24.0,
+      "minimum": 0.0,
+      "title": "Max Zoom",
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "style": {
+      "default": "",
+      "maxLength": 100,
+      "title": "Style",
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "xyz",
+       "tms",
+       "wms",
+       "wmts"
+      ],
+      "title": "Type",
+      "type": "string"
+     },
+     "url": {
+      "maxLength": 1000,
+      "minLength": 10,
+      "pattern": "^https?://\\S+$",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "type",
+     "url",
+     "attribution"
+    ],
+    "title": "ServiceIn",
+    "type": "object"
+   },
    "SiteIn": {
     "additionalProperties": false,
     "properties": {
@@ -2457,6 +2560,47 @@
     "summary": "Register",
     "tags": [
      "accounts"
+    ]
+   }
+  },
+  "/api/basemaps/{name}.pmtiles": {
+   "get": {
+    "description": "Answers range requests, so the browser reads only the tiles it needs.",
+    "operationId": "map_file_api_basemaps__name__pmtiles_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Map File",
+    "tags": [
+     "basemaps"
     ]
    }
   },
@@ -4715,6 +4859,149 @@
     ]
    }
   },
+  "/api/projects/{pid}/basemaps": {
+   "get": {
+    "operationId": "list_basemaps_api_projects__pid__basemaps_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Pid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Basemaps Api Projects  Pid  Basemaps Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Basemaps",
+    "tags": [
+     "basemaps"
+    ]
+   },
+   "post": {
+    "operationId": "add_basemap_api_projects__pid__basemaps_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Pid",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ServiceIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Add Basemap Api Projects  Pid  Basemaps Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Basemap",
+    "tags": [
+     "basemaps"
+    ]
+   }
+  },
+  "/api/projects/{pid}/basemaps/{name}": {
+   "delete": {
+    "operationId": "delete_basemap_api_projects__pid__basemaps__name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Pid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Basemap",
+    "tags": [
+     "basemaps"
+    ]
+   }
+  },
   "/api/projects/{pid}/bookmarks": {
    "get": {
     "operationId": "bookmarks_api_projects__pid__bookmarks_get",
@@ -5861,10 +6148,75 @@
     ]
    }
   },
-  "/api/projects/{pid}/datasets/{did}/v{number}/terrain/{z}/{x}/{y}": {
+  "/api/projects/{pid}/datasets/{did}/v{number}/terrain/layer.json": {
    "get": {
-    "description": "65x65 float32 heights on Cesium's geographic grid. Outside the DEM the height is 0.",
-    "operationId": "terrain_api_projects__pid__datasets__did__v_number__terrain__z___x___y__get",
+    "description": "Describes the elevation model to CesiumTerrainProvider.",
+    "operationId": "terrain_layer_api_projects__pid__datasets__did__v_number__terrain_layer_json_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "did",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Did",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "title": "Number",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Pid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Terrain Layer Api Projects  Pid  Datasets  Did  V Number  Terrain Layer Json Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Terrain Layer",
+    "tags": [
+     "datasets"
+    ]
+   }
+  },
+  "/api/projects/{pid}/datasets/{did}/v{number}/terrain/{z}/{x}/{y}.terrain": {
+   "get": {
+    "description": "Quantized-mesh tile with normals. Outside the model the ground is flat at its lowest height.",
+    "operationId": "terrain_api_projects__pid__datasets__did__v_number__terrain__z___x___y__terrain_get",
     "parameters": [
      {
       "in": "path",
@@ -5953,6 +6305,7 @@
   },
   "/api/projects/{pid}/datasets/{did}/v{number}/tiles/{z}/{x}/{y}.png": {
    "get": {
+    "description": "Map tile of 256 pixels, or 512 with `large`: as sharp as the next level, in fewer requests.",
     "operationId": "raster_tile_api_projects__pid__datasets__did__v_number__tiles__z___x___y__png_get",
     "parameters": [
      {
@@ -6025,6 +6378,16 @@
        ],
        "title": "Style",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "large",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Large",
+       "type": "boolean"
       }
      }
     ],

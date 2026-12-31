@@ -63,8 +63,6 @@ def register(
 
 # Listed so that clients can explain why a file is refused.
 UNSUPPORTED = {
-    ".splat": "Raw .splat files are not supported yet. Export the scene as a Gaussian PLY.",
-    ".spz": "SPZ splats are not supported yet. Export the scene as a Gaussian PLY.",
     ".dwg": "DWG is a proprietary format. Export DXF, IFC or GeoPackage instead.",
     ".rvt": "Revit files are proprietary. Export IFC instead.",
     ".rar": "Use a ZIP archive.",
@@ -126,6 +124,10 @@ def detect(path: Path, filename: str) -> Format:
         key = "e57"
     elif head[:3] == b"ply":
         key = _ply_kind(head)
+    elif ext == ".splat":  # raw records without any signature
+        key = "splat"
+    elif head[:2] == b"\x1f\x8b" and ext == ".spz":
+        key = "spz"
     elif head[:4] == b"glTF":
         key = "glb"
     elif head[:4] in (b"II*\0", b"MM\0*", b"II+\0", b"MM\0+"):

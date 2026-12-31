@@ -96,8 +96,8 @@ def test_ply_cloud_mesh_and_gaussians(owner):
     g = upload(
         owner, "g.ply", head("".join(f"property float {n}\n" for n in names), 300) + data.tobytes()
     )
-    assert g["format"] == "gsplat" and g["capabilities"] == ["pointcloud"]
-    assert any("coloured centres" in w for w in g["meta"]["warnings"])
+    assert g["format"] == "gsplat" and g["capabilities"] == ["splats"]
+    assert any("appearance" in w for w in g["meta"]["warnings"])
     import trimesh
 
     m = upload(owner, "m.ply", trimesh.creation.box((1, 2, 3)).export(file_type="ply"))
@@ -270,13 +270,6 @@ def test_geotiff_dem_tiles_and_terrain(owner):
         assert r.status_code == 200, r.text
         alpha = np.asarray(Image.open(io.BytesIO(r.content)).convert("RGBA"))[..., 3]
         assert 0 < (alpha > 0).sum() < alpha.size
-    zt = 16
-    size = 180 / 2**zt
-    t = owner.get(
-        f"{owner.p}/datasets/{d['id']}/v1/terrain/{zt}/{int((lon + 180) / size)}/{int((90 - lat) / size)}"
-    )
-    h = np.frombuffer(t.content, "<f4").reshape(65, 65)
-    assert h.max() == pytest.approx(110, abs=0.3) and (h[h > 0] > 99.9).all()
     nocrs = upload(owner, "n.tif", S.dem(lambda x, y: x, epsg=None))
     assert nocrs["status"] == "needs_crs"
     assert (
@@ -425,7 +418,7 @@ def test_xml_entities_are_not_expanded(owner):
 def test_catalog_is_honest(owner):
     f = owner.get("/api/formats").json()
     assert {x["key"] for x in f["supported"]} == set(REGISTRY)
-    assert any(x["extension"] == ".splat" for x in f["unsupported"])
+    assert any(x["extension"] == ".dwg" for x in f["unsupported"])
     assert owner.get("/api/crs/search?q=25833").json()[0]["name"] == "ETRS89 / UTM zone 33N"
     assert owner.get("/api/crs/search?q=dresden").status_code == 200
     assert any(

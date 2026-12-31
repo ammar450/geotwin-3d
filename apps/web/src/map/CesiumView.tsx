@@ -5,17 +5,22 @@ import { useEffect, useRef, useState } from "react";
 import { errorText } from "@/lib/api";
 import { differs, type View } from "@/lib/camera";
 import { CONDITION_COLOR, merge } from "@/lib/geo";
+import { budgetError, cesiumTemplate, presetOf, REDUCED, roleOf } from "@/lib/render";
 import { type Selection, useStore } from "@/lib/store";
 import type { Bounds, Position3 } from "@/lib/types";
 import { addGeometry, type Cesium, cloudStyle, deviationStyle, loadCesium, modelStyle, sphereOf } from "./cesium";
+import { streetImagery } from "./streets";
 import { decode, encode, ROLE_LOOK, useFeatureCollections, useMapData } from "./shared";
 
-interface Scene {
+export interface Scene {
   C: Cesium;
   widget: CesiumModule.CesiumWidget;
   tilesets: Map<string, CesiumModule.Cesium3DTileset>;
   things: Record<string, { points: CesiumModule.PointPrimitiveCollection; source: CesiumModule.CustomDataSource }>;
 }
+
+/** The running 3D view, for commands that act on it from outside. */
+export const live: { scene: Scene | null } = { scene: null };
 
 /** The zoom level at which a raster covers about one tile. Starting there skips a slow descent from the whole world. */
 const firstLevel = (b: Bounds) => Math.max(0, Math.min(20, Math.floor(Math.log2(360 / Math.max(b[3] - b[0], b[4] - b[1], 1e-6)))));
@@ -25,13 +30,21 @@ export default function CesiumView() {
   const [scene, setScene] = useState<Scene | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(0);
-  const { base, shown, assets, defects } = useMapData();
-  const { selection, drawing, result, terrain, basemap, clip, target, view, synced } = useStore();
+  const { base, shown, on, assets: allAssets, defects: allDefects, basemap, config, extent } = useMapData();
+  const { selection, drawing, result, terrain, clip, target, view, synced, viz, quality, sun, sunFrom, exaggeration, presenting, orbit, google, googleDrop, basemapOpacity } = useStore();
+  const chosen = useStore((s) => s.basemap);
+  const [slowAt, setSlowAt] = useState<string | null>(null);
+  const slow = slowAt === quality;
+  const preset = presetOf(quality, slow);
+  // Markers belong to the engineering view. Other modes show the place itself.
+  const marks = viz === "engineering" && !presenting;
+  const assets = marks ? allAssets : undefined;
+  const defects = marks ? allDefects : undefined;
   const compare = useStore((s) => s.compare);
   const vectors = shown.filter((s) => s.dataset.kind === "vector" || s.dataset.kind === "imagery");
   const features = useFeatureCollections(vectors.map((v) => v.dataset.id));
   const selectedAsset = selection?.type === "asset" ? assets?.features.find((f) => f.properties?.id === selection.id) : undefined;
-  const level = merge(shown.flatMap((s) => (s.dataset.render.bounds && s.dataset.kind !== "vector" ? [s.dataset.render.bounds] : [])))?.[2] ?? 0;
+  const level = merge(on.flatMap((s) => (s.dataset.render.bounds && !["vector", "photo"].includes(roleOf(s.dataset)) ? [s.dataset.render.bounds] : [])))?.[2] ?? 0;
 
   const height = useRef(level);
   useEffect(() => {
@@ -79,7 +92,9 @@ export default function CesiumView() {
         if (!hit && ray) hit = s.globe.pick(ray, s);
         if (!hit) return null;
         const c = C.Cartographic.fromCartesian(hit);
-        return [C.Math.toDegrees(c.longitude), C.Math.toDegrees(c.latitude), c.height];
+        // Undo the stretching of heights, which is only for display.
+        const h = s.verticalExaggerationRelativeHeight + (c.height - s.verticalExaggerationRelativeHeight) / s.verticalExaggeration;
+        return [C.Math.toDegrees(c.longitude), C.Math.toDegrees(c.latitude), h];
       };
       const picked = (p: CesiumModule.Cartesian2): Selection | null => {
         for (const o of s.drillPick(p, 6)) {
@@ -120,62 +135,260 @@ export default function CesiumView() {
       const created = { C, widget: w, tilesets: new Map(), things };
       // Read-only handle for end-to-end tests and benchmarks.
       (window as unknown as { __geotwin3d?: unknown }).__geotwin3d = created;
+      live.scene = created;
       setScene(created);
     };
     start().catch((e) => !gone && setError(errorText(e)));
     return () => {
       gone = true;
+      live.scene = null;
       handler?.destroy();
       widget?.destroy();
       setScene(null);
     };
   }, []);
 
-  // --- Base map and ground -----------------------------------------------------------------------
+  // --- Rendering quality -------------------------------------------------------------------------
+  useEffect(() => {
+    if (!scene) return;
+    const { C, widget, tilesets } = scene;
+    const s = widget.scene;
+    widget.useBrowserRecommendedResolution = !preset.native;
+    widget.resolutionScale = preset.scale;
+    s.msaaSamples = preset.msaa;
+    s.postProcessStages.fxaa.enabled = preset.msaa === 1;
+    s.globe.maximumScreenSpaceError = preset.groundError;
+    for (const t of tilesets.values()) {
+      t.maximumScreenSpaceError = preset.tileError;
+      t.cacheBytes = preset.cacheMb * 1024 ** 2;
+      t.maximumCacheOverflowBytes = preset.cacheMb * 512 * 1024;
+    }
+    const occlusion = s.postProcessStages.ambientOcclusion;
+    // It works on depth, which splats and points do not write in a useful way.
+    occlusion.enabled = preset.occlusion && C.PostProcessStageLibrary.isAmbientOcclusionSupported(s) && !shown.some((x) => ["splats", "points"].includes(roleOf(x.dataset)));
+    if (occlusion.enabled) Object.assign(occlusion.uniforms, { intensity: 2.5, lengthCap: 0.4 });
+    s.requestRender();
+  }, [scene, preset, shown, loaded]);
+
+  // "Automatic" and "Ultra" step down once if this computer cannot keep up while the camera moves.
+  useEffect(() => {
+    if (!scene || !REDUCED[quality] || slow) return;
+    const enough = quality === "ultra" ? 30 : 90;
+    const s = scene.widget.scene;
+    let last = 0;
+    let frames: number[] = [];
+    return s.postRender.addEventListener(() => {
+      const now = performance.now();
+      const gap = now - last;
+      last = now;
+      if (gap > 400 || document.hidden) return; // a pause, not a slow frame
+      frames.push(gap);
+      if (frames.length < enough) return;
+      const median = frames.sort((x, y) => x - y)[enough >> 1]!;
+      frames = [];
+      if (median > 60) {
+        setSlowAt(quality);
+        useStore.getState().notify(quality === "ultra" ? "This computer is too slow for all Ultra effects. Contact shading and edge smoothing were switched off." : "Graphics were reduced to keep the view responsive. Change this under View.");
+      }
+    });
+  }, [scene, quality, slow]);
+
+  // Limits points in view, whatever the size of the clouds.
+  useEffect(() => {
+    if (!scene) return;
+    const { widget, tilesets } = scene;
+    let last = 0;
+    return widget.scene.postRender.addEventListener(() => {
+      if (performance.now() - last < 300) return;
+      last = performance.now();
+      const clouds = [...tilesets.values()].filter((t) => "geotwinCloud" in t && t.show);
+      const points = clouds.reduce((n, t) => n + ((t as unknown as { statistics?: { numberOfPointsSelected?: number } }).statistics?.numberOfPointsSelected ?? 0), 0);
+      for (const t of clouds) {
+        const next = budgetError(t.maximumScreenSpaceError, preset.tileError, points, preset.points);
+        if (next !== t.maximumScreenSpaceError) {
+          t.maximumScreenSpaceError = next;
+          widget.scene.requestRender();
+        }
+      }
+    });
+  }, [scene, preset]);
+
+  // --- Light, air and relief ---------------------------------------------------------------------
+  const centre = extent && `${(extent[0] + extent[3]) / 2},${(extent[1] + extent[4]) / 2}`;
   useEffect(() => {
     if (!scene) return;
     const { C, widget } = scene;
-    let layer: CesiumModule.ImageryLayer | null = null;
+    const s = widget.scene;
+    // The light is fixed to the place. Cesium's default is the real sun, which left models dark at night.
+    s.globe.enableLighting = sun;
+    s.shadowMap.enabled = sun && preset.shadows;
+    s.shadowMap.size = 2048;
+    s.shadowMap.softShadows = true;
+    s.shadowMap.maximumDistance = 3000;
+    s.globe.shadows = C.ShadowMode.RECEIVE_ONLY;
+    {
+      const [lon, lat] = (centre ?? "0,0").split(",").map(Number) as [number, number];
+      const frame = C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon, lat));
+      const a = C.Math.toRadians(sunFrom);
+      const down = sun ? new C.Cartesian3(-Math.sin(a), -Math.cos(a), -0.9) : new C.Cartesian3(0.35, 0.5, -1);
+      s.light = new C.DirectionalLight({ direction: C.Cartesian3.normalize(C.Matrix4.multiplyByPointAsVector(frame, down, new C.Cartesian3()), new C.Cartesian3()), intensity: 2.4 });
+    }
+    if (!s.skyAtmosphere) s.skyAtmosphere = new C.SkyAtmosphere();
+    s.skyAtmosphere.show = presenting;
+    s.globe.showGroundAtmosphere = presenting;
+    s.fog.enabled = presenting;
+    s.globe.depthTestAgainstTerrain = presenting;
+    s.requestRender();
+  }, [scene, sun, sunFrom, preset, presenting, centre]);
+
+  useEffect(() => {
+    if (!scene) return;
+    scene.widget.scene.verticalExaggerationRelativeHeight = level;
+    scene.widget.scene.verticalExaggeration = exaggeration;
+    scene.widget.scene.requestRender();
+  }, [scene, exaggeration, level]);
+
+  // --- Base map and ground -----------------------------------------------------------------------
+  const ionToken = config?.ion_token;
+  useEffect(() => {
+    if (!scene) return;
+    const { C, widget } = scene;
+    const added: CesiumModule.ImageryLayer[] = [];
+    const stop: (() => void)[] = [];
     let gone = false;
+    const add = (provider: CesiumModule.ImageryProvider, alpha = 1) => {
+      const l = widget.imageryLayers.addImageryProvider(provider, added.length);
+      l.alpha = alpha;
+      added.push(l);
+      return l;
+    };
     void (async () => {
-      const provider =
-        basemap === "natural"
-          ? await C.TileMapServiceImageryProvider.fromUrl("/cesium/Assets/Textures/NaturalEarthII")
-          : basemap === "osm"
-            ? new C.OpenStreetMapImageryProvider({ url: "https://tile.openstreetmap.org/" })
-            : null;
-      if (gone || !provider) return;
-      layer = widget.imageryLayers.addImageryProvider(provider, 0);
-      // The bundled world image is only context. Muted, it does not compete with the data.
-      if (basemap === "natural") Object.assign(layer, { saturation: 0.25, brightness: 0.8 });
+      if (chosen === "none") return;
+      // The bundled world map lies below every other map: it fills gaps and works offline.
+      const world = await C.TileMapServiceImageryProvider.fromUrl("/cesium/Assets/Textures/NaturalEarthII");
+      if (gone) return;
+      // It is only context. Muted, it does not compete with the data.
+      Object.assign(add(world), { saturation: 0.25, brightness: 0.8 });
+      if (chosen === "ion" && ionToken) {
+        C.Ion.defaultAccessToken = ionToken;
+        const ion = await C.createWorldImageryAsync();
+        if (!gone) add(ion, basemapOpacity);
+      } else if (basemap) {
+        const provider =
+          basemap.kind === "pmtiles"
+            ? streetImagery(C, basemap)
+            : new C.UrlTemplateImageryProvider({
+                url: cesiumTemplate(basemap),
+                maximumLevel: basemap.max_zoom,
+                tileWidth: basemap.tile_size ?? 256,
+                tileHeight: basemap.tile_size ?? 256,
+                credit: new C.Credit(basemap.attribution.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), true),
+                ...(basemap.bounds ? { rectangle: C.Rectangle.fromDegrees(...basemap.bounds), minimumLevel: firstLevel([basemap.bounds[0], basemap.bounds[1], 0, basemap.bounds[2], basemap.bounds[3], 0]) } : {}),
+              });
+        let failed = 0;
+        stop.push(
+          provider.errorEvent.addEventListener(() => {
+            // Single missing tiles are normal. A service that answers nothing is not.
+            if (++failed === 8) useStore.getState().notify(`${basemap.name} does not answer. The bundled world map is shown instead.`, "error");
+          }),
+        );
+        // Some services accept a request and never answer. That raises no error, so watch the clock.
+        const waiting = new Set<ReturnType<typeof setTimeout>>();
+        let told = false;
+        const ask = provider.requestImage.bind(provider);
+        provider.requestImage = (x, y, level, request) => {
+          const image = ask(x, y, level, request);
+          if (!image || told) return image;
+          const timer = setTimeout(() => {
+            if (!told) useStore.getState().notify(`${basemap.name} answers slowly. Parts of the background may stay coarse.`);
+            told = true;
+          }, 15_000);
+          waiting.add(timer);
+          const done = () => {
+            clearTimeout(timer);
+            waiting.delete(timer);
+          };
+          image.then(done, done);
+          return image;
+        };
+        stop.push(() => {
+          told = true;
+          waiting.forEach(clearTimeout);
+        });
+        add(provider, basemapOpacity);
+      }
       widget.scene.requestRender();
-    })().catch((e) => useStore.getState().notify(`Base map: ${errorText(e)}`, "error"));
+    })().catch((e) => !gone && useStore.getState().notify(`Base map: ${errorText(e)}`, "error"));
     return () => {
       gone = true;
-      if (layer && !widget.isDestroyed()) widget.imageryLayers.remove(layer);
+      stop.forEach((f) => f());
+      if (!widget.isDestroyed()) added.forEach((l) => widget.imageryLayers.remove(l));
     };
-  }, [scene, basemap]);
+  }, [scene, basemap, chosen, basemapOpacity, ionToken]);
 
-  const ground = shown.find((s) => (terrain === "auto" ? s.dataset.status === "ready" && s.dataset.meta.role === "dem" : s.dataset.id === terrain))?.dataset;
+  const ground = google
+    ? undefined
+    : (terrain === "auto" ? on.find((s) => s.dataset.meta.role === "dem" && !s.layer.style.surface_model) : on.find((s) => s.dataset.id === terrain))?.dataset;
+  const groundUrl = ground ? `${base}/datasets/${ground.id}/v${ground.version}/terrain` : null;
+  const groundKey = ground?.vertical_offset_m;
   useEffect(() => {
     if (!scene) return;
     const { C, widget } = scene;
-    const flat = terrain === "ellipsoid" ? 0 : level;
-    if (ground) {
-      widget.terrainProvider = new C.CustomHeightmapTerrainProvider({
-        width: 65,
-        height: 65,
-        callback: async (x, y, z) => {
-          if (z < 8 || z > 22) return new Float32Array(65 * 65).fill(flat);
-          const r = await fetch(`${base}/datasets/${ground.id}/v${ground.version}/terrain/${z}/${x}/${y}`);
-          if (!r.ok) return new Float32Array(65 * 65).fill(flat);
-          return new Float32Array(await r.arrayBuffer()).map((h) => (h === 0 ? flat : h));
-        },
+    let gone = false;
+    const flat = () => {
+      const h = terrain === "ellipsoid" ? 0 : level;
+      widget.terrainProvider = h === 0 ? new C.EllipsoidTerrainProvider() : new C.CustomHeightmapTerrainProvider({ width: 8, height: 8, callback: () => new Float32Array(64).fill(h) });
+      widget.scene.requestRender();
+    };
+    if (!groundUrl) flat();
+    else
+      C.CesiumTerrainProvider.fromUrl(groundUrl, { requestVertexNormals: true })
+        .then((t) => {
+          if (gone || widget.isDestroyed()) return;
+          widget.terrainProvider = t;
+          widget.scene.requestRender();
+        })
+        .catch((e) => {
+          if (gone || widget.isDestroyed()) return;
+          flat();
+          useStore.getState().notify(`The terrain could not be loaded: ${errorText(e)}`, "error");
+        });
+    return () => {
+      gone = true;
+    };
+  }, [scene, terrain, level, groundUrl, groundKey]);
+
+  // --- Google, only as a picture -----------------------------------------------------------------
+  const googleKey = config?.google_key;
+  useEffect(() => {
+    if (!scene || !google || !googleKey) return;
+    const { C, widget } = scene;
+    let gone = false;
+    let tiles: CesiumModule.Cesium3DTileset | null = null;
+    widget.scene.globe.show = false;
+    C.createGooglePhotorealistic3DTileset({ key: googleKey, onlyUsingWithGoogleGeocoder: true }, { showCreditsOnScreen: true })
+      .then((t) => {
+        if (gone || widget.isDestroyed()) return t.destroy();
+        tiles = widget.scene.primitives.add(t) as CesiumModule.Cesium3DTileset;
+        const [lon, lat] = (centre ?? "0,0").split(",").map(Number) as [number, number];
+        const at = C.Cartesian3.fromDegrees(lon, lat);
+        const shift = C.Cartesian3.multiplyByScalar(C.Ellipsoid.WGS84.geodeticSurfaceNormal(at), -googleDrop, new C.Cartesian3());
+        t.modelMatrix = C.Matrix4.fromTranslation(shift);
+        widget.scene.requestRender();
+      })
+      .catch((e) => {
+        if (gone) return;
+        useStore.setState({ google: false });
+        useStore.getState().notify(`Google 3D is not available: ${errorText(e)}`, "error");
       });
-    } else if (flat === 0) widget.terrainProvider = new C.EllipsoidTerrainProvider();
-    else widget.terrainProvider = new C.CustomHeightmapTerrainProvider({ width: 8, height: 8, callback: () => new Float32Array(64).fill(flat) });
-    widget.scene.requestRender();
-  }, [scene, terrain, level, ground, base]);
+    return () => {
+      gone = true;
+      if (widget.isDestroyed()) return;
+      widget.scene.globe.show = true;
+      if (tiles) widget.scene.primitives.remove(tiles);
+      widget.scene.requestRender();
+    };
+  }, [scene, google, googleKey, googleDrop, centre]);
 
   // --- Tilesets ----------------------------------------------------------------------------------
   const wanted = JSON.stringify([
@@ -184,6 +397,10 @@ export default function CesiumView() {
     ),
     ...(result?.artifacts.tileset ? [["result", `${base}/results/${result.id}/files/${result.artifacts.tileset.path}`]] : []),
   ]);
+  const clouds = useRef(new Set<string>());
+  useEffect(() => {
+    clouds.current = new Set(["result", ...shown.filter((x) => roleOf(x.dataset) === "points").map((x) => x.dataset.id)]);
+  }, [shown]);
   useEffect(() => {
     if (!scene) return;
     const { C, widget, tilesets } = scene;
@@ -198,10 +415,10 @@ export default function CesiumView() {
     for (const [id, url] of list) {
       const key = `${id} ${url}`;
       if (tilesets.has(key)) continue;
-      C.Cesium3DTileset.fromUrl(url, { maximumScreenSpaceError: 8, cacheBytes: 256 * 1024 ** 2, maximumCacheOverflowBytes: 128 * 1024 ** 2 })
+      C.Cesium3DTileset.fromUrl(url, { maximumScreenSpaceError: 8 })
         .then((t) => {
           if (gone || widget.isDestroyed() || tilesets.has(key)) return t.destroy();
-          Object.assign(t, { geotwin: id });
+          Object.assign(t, { geotwin: id }, clouds.current.has(id) ? { geotwinCloud: true } : {});
           if (C.PointCloudShading.isSupported(widget.scene)) t.pointCloudShading.eyeDomeLighting = true;
           widget.scene.primitives.add(t);
           tilesets.set(key, t);
@@ -226,7 +443,7 @@ export default function CesiumView() {
         continue;
       }
       const s = shown.find((x) => x.dataset.id === id);
-      if (!s) continue;
+      if (!s || s.dataset.kind === "splat") continue;
       if (s.dataset.kind === "pointcloud") {
         t.style = new C.Cesium3DTileStyle(cloudStyle(s.dataset, s.layer));
         // Points grow with their spacing, up to a limit, so sparse levels of detail look closed.
@@ -240,13 +457,66 @@ export default function CesiumView() {
             : selectedAsset?.properties?.dataset_id === id
               ? (selectedAsset.properties.component_id as string | null)
               : null;
-        t.style = new C.Cesium3DTileStyle(modelStyle(s.layer, s.dataset.meta.pickable_components === false ? null : part));
+        const colors = s.layer.style.by_condition
+          ? (allAssets?.features ?? []).flatMap((f): [string, string][] => {
+              const p = f.properties!;
+              const c = CONDITION_COLOR[p.condition as string];
+              return p.dataset_id === id && p.component_id && p.condition !== "unknown" && c ? [[p.component_id as string, c]] : [];
+            })
+          : [];
+        t.style = new C.Cesium3DTileStyle(s.dataset.meta.pickable_components === false ? modelStyle({ ...s.layer, style: {} }, null) : modelStyle(s.layer, marks ? part : null, colors));
       }
+      // Buildings shade the ground but not themselves: at city scale that only draws stripes.
+      t.shadows = roleOf(s.dataset) === "model" ? C.ShadowMode.CAST_ONLY : C.ShadowMode.DISABLED;
       t.splitDirection = s.side === "before" ? C.SplitDirection.LEFT : s.side === "after" ? C.SplitDirection.RIGHT : C.SplitDirection.NONE;
     }
     widget.scene.splitPosition = compare?.position ?? 0.5;
     widget.scene.requestRender();
-  }, [scene, shown, selection, selectedAsset, result, compare?.position, loaded]);
+  }, [scene, shown, selection, selectedAsset, result, compare?.position, loaded, allAssets, marks]);
+
+  // --- Aerial photo on models --------------------------------------------------------------------
+  const photo = on.find((s) => roleOf(s.dataset) === "photo" && s.dataset.render.bounds)?.dataset;
+  const draped = JSON.stringify(
+    photo ? [`${base}/datasets/${photo.id}/v${photo.version}/tiles/{z}/{x}/{y}.png?large=1`, (photo.render.max_zoom ?? 22) - 1, photo.render.bounds, shown.filter((s) => roleOf(s.dataset) === "model" && s.layer.style.drape).map((s) => s.dataset.id)] : null,
+  );
+  useEffect(() => {
+    const spec = JSON.parse(draped) as [string, number, Bounds, string[]] | null;
+    if (!scene || !spec) return;
+    const { C, widget, tilesets } = scene;
+    const [url, max, b, ids] = spec;
+    const added = [...tilesets].flatMap(([key, t]) => {
+      if (!ids.includes(key.split(" ")[0]!)) return [];
+      const provider = new C.UrlTemplateImageryProvider({ url, tileWidth: 512, tileHeight: 512, maximumLevel: max, rectangle: C.Rectangle.fromDegrees(b[0], b[1], b[3], b[4]) });
+      // Cesium multiplies the photo by the colours of the model, which turned grey roofs red. Take them out again.
+      t.customShader = new C.CustomShader({
+        fragmentShaderText: "void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) { material.diffuse /= max(fsInput.attributes.color_0.rgb, vec3(0.02)); }",
+      });
+      return [[t, t.imageryLayers.addImageryProvider(provider)] as const];
+    });
+    widget.scene.requestRender();
+    return () => {
+      for (const [t, l] of added)
+        if (!t.isDestroyed()) {
+          t.imageryLayers.remove(l);
+          t.customShader = undefined;
+        }
+    };
+  }, [scene, draped, loaded]);
+
+  // --- Credits -----------------------------------------------------------------------------------
+  const credits = JSON.stringify([...new Set(shown.map((s) => s.dataset.attribution).filter(Boolean))]);
+  useEffect(() => {
+    if (!scene) return;
+    const { C, widget } = scene;
+    // Entity encoding: attributions are text from users, and Cesium reads credits as HTML.
+    const safe = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const added = (JSON.parse(credits) as string[]).map((t) => new C.Credit(safe(t), true));
+    added.forEach((c) => widget.creditDisplay.addStaticCredit(c));
+    widget.scene.requestRender();
+    return () => {
+      if (!widget.isDestroyed()) added.forEach((c) => widget.creditDisplay.removeStaticCredit(c));
+    };
+  }, [scene, credits]);
 
   // --- Clipping ----------------------------------------------------------------------------------
   useEffect(() => {
@@ -283,17 +553,17 @@ export default function CesiumView() {
   const rasters = JSON.stringify([
     ...shown.flatMap((s) =>
       s.dataset.kind === "raster" && s.dataset.render.bounds
-        ? [{ url: `${base}/datasets/${s.dataset.id}/v${s.dataset.version}/tiles/{z}/{x}/{y}.png${s.layer.style.hillshade ? "?style=hillshade" : ""}`, b: s.dataset.render.bounds, alpha: s.layer.opacity }]
+        ? [{ url: `${base}/datasets/${s.dataset.id}/v${s.dataset.version}/tiles/{z}/{x}/{y}.png?large=1${s.layer.style.hillshade && !sun ? "&style=hillshade" : ""}`, b: s.dataset.render.bounds, alpha: s.layer.opacity, size: 512, max: (s.dataset.render.max_zoom ?? 22) - 1 }]
         : [],
     ),
-    ...(result?.artifacts.raster ? [{ url: `${base}/results/${result.id}/tiles/{z}/{x}/{y}.png`, b: [...result.artifacts.raster.bounds.slice(0, 2), 0, ...result.artifacts.raster.bounds.slice(2), 0], alpha: 0.9 }] : []),
+    ...(result?.artifacts.raster ? [{ url: `${base}/results/${result.id}/tiles/{z}/{x}/{y}.png`, b: [...result.artifacts.raster.bounds.slice(0, 2), 0, ...result.artifacts.raster.bounds.slice(2), 0], alpha: 0.9, size: 256, max: 22 }] : []),
   ]);
   useEffect(() => {
     if (!scene) return;
     const { C, widget } = scene;
-    const added = (JSON.parse(rasters) as { url: string; b: Bounds; alpha: number }[]).map(({ url, b, alpha }) => {
+    const added = (JSON.parse(rasters) as { url: string; b: Bounds; alpha: number; size: number; max: number }[]).map(({ url, b, alpha, size, max }) => {
       const l = widget.imageryLayers.addImageryProvider(
-        new C.UrlTemplateImageryProvider({ url, maximumLevel: 22, minimumLevel: firstLevel(b), rectangle: C.Rectangle.fromDegrees(b[0], b[1], b[3], b[4]) }),
+        new C.UrlTemplateImageryProvider({ url, tileWidth: size, tileHeight: size, maximumLevel: max, minimumLevel: Math.min(firstLevel(b), max), rectangle: C.Rectangle.fromDegrees(b[0], b[1], b[3], b[4]) }),
       );
       l.alpha = alpha;
       return l;
@@ -389,8 +659,30 @@ export default function CesiumView() {
     if (!scene || !target) return;
     const { C, widget } = scene;
     const s = sphereOf(C, target.bounds);
-    widget.camera.flyToBoundingSphere(s, { duration: 0.8, offset: new C.HeadingPitchRange(widget.camera.heading, C.Math.toRadians(-50), s.radius * 2) });
+    widget.camera.flyToBoundingSphere(s, { duration: 0.8, offset: new C.HeadingPitchRange(widget.camera.heading, C.Math.toRadians(-40), s.radius * 1.8) });
   }, [scene, target]);
+
+  useEffect(() => {
+    if (!scene || !orbit) return;
+    const { C, widget } = scene;
+    const camera = widget.camera;
+    const v = readView(C, widget, height.current);
+    if (!v) return;
+    const at = C.Cartesian3.fromDegrees(v.lon, v.lat, height.current);
+    let last = performance.now();
+    let frame = 0;
+    const turn = () => {
+      const now = performance.now();
+      camera.lookAtTransform(C.Transforms.eastNorthUpToFixedFrame(at));
+      camera.rotateRight(((now - last) / 1000) * C.Math.toRadians(6));
+      camera.lookAtTransform(C.Matrix4.IDENTITY);
+      last = now;
+      widget.scene.requestRender();
+      frame = requestAnimationFrame(turn);
+    };
+    frame = requestAnimationFrame(turn);
+    return () => cancelAnimationFrame(frame);
+  }, [scene, orbit]);
 
   useEffect(() => {
     if (!scene || !view || view.source === "3d" || !synced) return;
@@ -431,4 +723,59 @@ function readView(C: Cesium, w: CesiumModule.CesiumWidget, height: number): View
     heading: C.Math.toDegrees(camera.heading),
     tilt: 90 + C.Math.toDegrees(camera.pitch),
   };
+}
+
+/** A picture with `scale` times the pixels of the view, including the credits its data require. */
+export async function takePicture(scale: number, credits: string[]): Promise<Blob> {
+  const now = live.scene;
+  if (!now) throw new Error("The 3D view is not open");
+  const { widget: w } = now;
+  const s = w.scene;
+  const old = w.resolutionScale;
+  // Beyond 4K, integrated graphics ran out of memory and lost the whole view.
+  const limit = 3840 / Math.max(w.canvas.width, w.canvas.height);
+  const samples = s.msaaSamples;
+  const occlusion = s.postProcessStages.ambientOcclusion;
+  const shaded = occlusion.enabled;
+  try {
+    // The many extra pixels already smooth the edges.
+    s.msaaSamples = 1;
+    occlusion.enabled = false;
+    w.resolutionScale = old * Math.max(1, Math.min(scale, limit));
+    w.resize();
+    // Larger pictures need finer tiles. Wait for them, but not forever.
+    const end = performance.now() + 15_000;
+    let calm = 0;
+    while (performance.now() < end && calm < 5) {
+      s.requestRender();
+      s.render();
+      const ready = s.globe.tilesLoaded && [...now.tilesets.values()].every((t) => !t.show || t.tilesLoaded);
+      calm = ready ? calm + 1 : 0;
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    // Without a request this draws nothing, and the browser has already emptied the last frame.
+    s.requestRender();
+    s.render();
+    if (s.canvas.getContext("webgl2")?.isContextLost()) throw new Error("the graphics card ran out of memory. Reload the page and choose a lower quality");
+    const out = document.createElement("canvas");
+    out.width = w.canvas.width;
+    out.height = w.canvas.height;
+    const g = out.getContext("2d")!;
+    g.drawImage(w.canvas, 0, 0);
+    const size = Math.max(12, Math.round(out.width / 130));
+    g.font = `${size}px sans-serif`;
+    const text = credits.join(" | ");
+    const width = Math.min(g.measureText(text).width + size, out.width);
+    g.fillStyle = "rgba(255,255,255,0.8)";
+    g.fillRect(out.width - width, out.height - size * 1.7, width, size * 1.7);
+    g.fillStyle = "#1c2628";
+    g.fillText(text, out.width - width + size / 2, out.height - size * 0.55, out.width - size);
+    return await new Promise((ok, no) => out.toBlob((b) => (b ? ok(b) : no(new Error("The picture is too large for this computer"))), "image/png"));
+  } finally {
+    w.resolutionScale = old;
+    s.msaaSamples = samples;
+    occlusion.enabled = shaded;
+    w.resize();
+    s.requestRender();
+  }
 }

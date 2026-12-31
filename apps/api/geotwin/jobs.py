@@ -189,7 +189,7 @@ def import_dataset(run: Run) -> None:
     if crs is not None and is_real(crs):
         v.crs_wkt, v.crs_origin = crs.to_wkt(), "file"
         v.vertical_datum = vertical_name(crs) or "unknown"
-        if v.vertical_datum == "unknown" and fmt.kind in ("pointcloud", "mesh"):
+        if v.vertical_datum == "unknown" and fmt.kind in ("pointcloud", "mesh", "splat"):
             warnings.append(
                 "The file does not say which vertical datum its heights use. They are shown as "
                 "ellipsoidal heights until you set a height correction."

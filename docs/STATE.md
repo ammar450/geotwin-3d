@@ -1,6 +1,6 @@
 # State of the work
 
-Updated 2026-12-30.
+Updated 2026-12-31.
 
 | Milestone | State |
 |---|---|
@@ -14,14 +14,25 @@ Updated 2026-12-30.
 | 8 More formats, plug-ins | formats done, see limits in FEATURES.md. Plug-ins not started |
 | 9 GeoAI | assistant done. Vision models not started: no verified model, licence or test data |
 | 10 Performance, security, documentation | done for one server |
+| 11 High-resolution rendering: base maps, orthophoto, terrain mesh, photo mesh, splats, modes, quality | done, see limits in FEATURES.md |
 
 ## Next steps
 
 1. Push to GitHub and watch the first CI run. The workflow has never run on GitHub.
 2. Continue with [ROADMAP.md](../ROADMAP.md).
 
+## Open points in rendering
+
+- Laying a photo over buildings more than doubles the first load (6 s to 16 s for 1,523 buildings). The
+  time is spent in Cesium, not on the server.
+- A browser tab crashed twice under "Ultra" on a laptop with 2 GB of free memory. It has not happened
+  since contact shading and multisampling switch off by themselves, but the cause was not proven.
+- Splats reach only about 10 fps on integrated graphics.
+
 ## Not verified
 
+- Google Photorealistic 3D and Cesium ion: no key was available.
+- Dedicated graphics cards and high-resolution (HiDPI) screens.
 - Linux host. Everything ran on Windows 11 with Docker Desktop (WSL2).
 - `docker-compose.prod.yml` behind a real TLS proxy. Only its configuration was checked.
 - The assistant with a real language model.

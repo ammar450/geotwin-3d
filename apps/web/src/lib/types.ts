@@ -36,7 +36,7 @@ export interface CrsInfo {
 export interface Dataset {
   id: string;
   name: string;
-  kind: "pointcloud" | "mesh" | "vector" | "raster" | "tiles3d" | "imagery";
+  kind: "pointcloud" | "mesh" | "vector" | "raster" | "tiles3d" | "imagery" | "splat";
   format: string;
   status: "pending" | "processing" | "ready" | "needs_crs" | "failed" | "cancelled";
   error: string | null;
@@ -52,7 +52,7 @@ export interface Dataset {
   vertical_datum: string;
   vertical_offset_m: number;
   transform: number[][] | null;
-  render: { tileset?: string; bounds?: Bounds | null; placement_error_m?: number; properties?: string[] };
+  render: { tileset?: string; bounds?: Bounds | null; placement_error_m?: number; properties?: string[]; max_zoom?: number };
   meta: {
     points?: number;
     bounds?: Bounds | null;
@@ -62,6 +62,12 @@ export interface Dataset {
     crs_suggestion?: string | null;
     role?: "dem" | "image";
     pickable_components?: boolean;
+    /** The mesh carries photo textures. */
+    textured?: boolean;
+    /** Ground size of one texture pixel in metres. */
+    texel_m?: number;
+    splats?: number;
+    resolution?: [number, number];
     features?: number;
     [key: string]: unknown;
   };
@@ -86,6 +92,12 @@ export interface LayerStyle {
   point_size?: number;
   hidden_classes?: number[];
   hillshade?: boolean;
+  /** The heights include roofs and trees, so they are not used as ground automatically. */
+  surface_model?: boolean;
+  by_condition?: boolean;
+  /** Lay the orthophoto of the project over the model from above. */
+  drape?: boolean;
+  hidden_parts?: string[];
 }
 
 export interface FieldDef {

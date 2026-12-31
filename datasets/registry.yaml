@@ -35,6 +35,65 @@ datasets:
         save: lod2_33410_5656.zip
         unpack: "*.gml"
 
+  dresden-dop20:
+    title: Orthophoto DOP20 RGB, Dresden centre (2 x 2 km, 20 cm pixels)
+    publisher: Landesamt für Geobasisinformation Sachsen (GeoSN)
+    page: https://www.geodaten.sachsen.de/downloadbereich-dop-4826.html
+    license: dl-de/by-2-0
+    license_url: https://www.govdata.de/dl-de/by-2-0
+    attribution: "© GeoSN, dl-de/by-2-0"
+    format: GeoTIFF in zip
+    features: [imagery]
+    demo: dresden
+    files:
+      - url: https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/QQFLq6nkoSnqB5g/dop20rgb_33410_5656_2_sn_tiff.zip
+        save: dop20rgb_33410_5656.zip
+        unpack: "*"
+
+  dresden-dom1:
+    title: Surface model DOM1, Dresden centre (2 x 2 km, 1 m grid, includes roofs and trees)
+    publisher: Landesamt für Geobasisinformation Sachsen (GeoSN)
+    page: https://www.geodaten.sachsen.de/downloadbereich-digitale-hoehenmodelle-4851.html
+    license: dl-de/by-2-0
+    license_url: https://www.govdata.de/dl-de/by-2-0
+    attribution: "© GeoSN, dl-de/by-2-0"
+    format: GeoTIFF in zip
+    features: [surface model, building heights]
+    demo: dresden
+    files:
+      - url: https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/S6wwnFwX7882sZm/dom1_33410_5656_2_sn_tiff.zip
+        save: dom1_33410_5656.zip
+        unpack: "*"
+
+  photomesh-bunker:
+    title: Bunker LO36, Ústí nad Labem, textured mesh from about 700 photos and a drone
+    publisher: matousekfoto, with drone photos by kubacpetr
+    page: https://zenodo.org/records/10305609
+    license: CC BY 4.0
+    license_url: https://creativecommons.org/licenses/by/4.0/
+    attribution: "Bunker LO36 by matousekfoto, CC BY 4.0"
+    format: GLB, 743,000 triangles, three photo textures
+    features: [textured mesh, levels of detail]
+    demo: photomesh
+    files:
+      - url: https://zenodo.org/records/10305609/files/5395f54f392746cdaa209bcfd8b3cf8f.glb?download=1
+        save: bunker-lo36.glb
+
+  splats-facade:
+    title: Building facade, Gaussian splats and reference point cloud (GSPB 07)
+    publisher: Luigi Barazzetti, Politecnico di Milano
+    page: https://zenodo.org/records/25119097
+    license: CC BY 4.0
+    license_url: https://creativecommons.org/licenses/by/4.0/
+    attribution: "GSPB 07 Facade2 by Luigi Barazzetti, Politecnico di Milano, CC BY 4.0"
+    format: Gaussian PLY (642,575 splats) and E57 in zip
+    features: [Gaussian splats, point cloud]
+    demo: splats
+    files:
+      - url: https://zenodo.org/records/25119097/files/GSPB_07_Facade2.zip?download=1
+        save: GSPB_07_Facade2.zip
+        unpack: "*"
+
   bridge-ifc:
     title: "Infra-Bridge, IFC 4.0 simple scene (a design example, not a real bridge)"
     publisher: buildingSMART International

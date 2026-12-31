@@ -12,6 +12,7 @@ import { sortSurveys } from "@/lib/geo";
 import { useDatasets, useP, useProject, useRefresh, useSurveys } from "@/lib/queries";
 import { type DrawKind, type Mode, useStore } from "@/lib/store";
 import { can } from "@/lib/types";
+import { BasemapSelect } from "@/panels/ViewPanel";
 import { SettingsDialog } from "@/panels/SettingsDialog";
 
 export const SHORTCUTS: [string, string][] = [
@@ -336,7 +337,7 @@ export function Swipe() {
 
 export function StatusBar() {
   const project = useProject();
-  const { cursor, basemap, set } = useStore();
+  const cursor = useStore((x) => x.cursor);
   return (
     <footer className="flex h-7 shrink-0 items-center gap-4 border-t border-line bg-white px-3 text-xs text-soft">
       <span className="min-w-72 tabular-nums" data-testid="coordinates">
@@ -348,14 +349,7 @@ export function StatusBar() {
       <span className="flex-1" />
       <label className="flex shrink-0 items-center gap-1.5">
         Base map
-        <select className="rounded border border-line bg-white" value={basemap} onChange={(e) => {
-            set({ basemap: e.target.value as typeof basemap });
-            localStorage.setItem("geotwin.basemap", e.target.value);
-          }}>
-          <option value="natural">Natural Earth (offline)</option>
-          <option value="osm">OpenStreetMap (online)</option>
-          <option value="none">None</option>
-        </select>
+        <BasemapSelect className="!w-56 !py-0 !text-xs" />
       </label>
     </footer>
   );

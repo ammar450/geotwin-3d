@@ -10,6 +10,7 @@ from typing import Any, cast
 
 import numpy as np
 
+from ..geo import meshtiles
 from ..geo.glb import write_feature_glb
 from ..storage import extract_zip
 from .base import Ctx, ImportFailed, Outcome, register
@@ -58,7 +59,24 @@ class Collector:
             }
         )
 
-    def write(self, ctx: Ctx, extra: dict[str, Any], glb: bytes | None = None) -> dict[str, Any]:
+    def far(self) -> bool:
+        return max(float(np.abs(v).max()) for v in self.v) >= 5000 if self.v else False
+
+    def origin(self) -> np.ndarray:
+        """GPUs use 32-bit floats: keep projected coordinates out of the vertex buffer."""
+        if not self.far():
+            return np.zeros(3)
+        lo = np.min([v.min(0) for v in self.v], axis=0)
+        hi = np.max([v.max(0) for v in self.v], axis=0)
+        return np.floor((lo + hi) / 2)
+
+    def write(
+        self,
+        ctx: Ctx,
+        extra: dict[str, Any],
+        glb: bytes | None = None,
+        textured: tuple[meshtiles.Textured, list[meshtiles.Material]] | None = None,
+    ) -> dict[str, Any]:
         if not self.components:
             raise ImportFailed("The model contains no triangles")
         ids = [c["id"] for c in self.components]
@@ -70,12 +88,7 @@ class Collector:
                     c["id"] = f"{c['id']}#{k}"
         v = np.vstack(self.v)
         lo, hi = v.min(0), v.max(0)
-        # GPUs use 32-bit floats: keep projected coordinates out of the vertex buffer.
-        origin = (
-            np.zeros(3) if np.abs(np.vstack([lo, hi])).max() < 5000 else np.floor((lo + hi) / 2)
-        )
-        if glb is not None:
-            origin = np.zeros(3)
+        origin = self.origin()
         faces, feature = np.vstack(self.f), np.concatenate(self.face_feature)
         color = np.vstack(self.color)
         np.savez(ctx.norm / "mesh.npz", vertices=v - origin, faces=faces, feature=feature)
@@ -91,13 +104,22 @@ class Collector:
             )
         ctx.render.mkdir(parents=True, exist_ok=True)
         (ctx.render / "model.glb").write_bytes(glb)
+        names = [(c["id"], c["name"]) for c in self.components]
+        if textured is not None:
+            mesh, materials = textured
+            mesh.v = mesh.v - origin
+            tree = meshtiles.build_textured(ctx.render, mesh, materials, names, ctx.progress)
+            extra |= {k: tree[k] for k in ("levels", "texel_m")} | {"textured": True}
+        else:
+            tree = meshtiles.build_parts(ctx.render, v - origin, faces, feature, color, names)
+        (ctx.norm / "tree.json").write_text(json.dumps(tree))
         return {
             "triangles": len(faces),
             "vertices": len(v),
             "components": len(self.components),
             "origin": origin.tolist(),
             "bounds": [*lo.tolist(), *hi.tolist()],
-            "pickable_components": extra.pop("pickable", True),
+            "pickable_components": True,
             **extra,
         }
 
@@ -154,7 +176,7 @@ def _generic(ctx: Ctx, suffix: str, y_up_default: bool) -> Outcome:
 
     path = _main_file(ctx, (f".{suffix}",))
     y_up = ctx.options.get("up_axis", "y" if y_up_default else "z") == "y"
-    notes = []
+    notes: list[str] = []
     try:
         with path.open("rb") as f:
             loaded = (
@@ -177,7 +199,10 @@ def _generic(ctx: Ctx, suffix: str, y_up_default: bool) -> Outcome:
     scene = loaded if isinstance(loaded, trimesh.Scene) else trimesh.Scene(loaded)
     unit = _unit(ctx.options)
     col = Collector()
-    textured = False
+    parts: list[meshtiles.Textured] = []
+    materials: list[meshtiles.Material] = []
+    known: dict[int, int] = {}
+    unlit = _unlit(path) if suffix in ("glb", "gltf") else True
     for node in scene.graph.nodes_geometry:
         m, geom_name = scene.graph[node]
         g = scene.geometry[geom_name]
@@ -187,34 +212,107 @@ def _generic(ctx: Ctx, suffix: str, y_up_default: bool) -> Outcome:
         if y_up:
             v = v @ Y_TO_Z.T
         material = getattr(g.visual, "material", None)
-        textured |= (
-            getattr(material, "baseColorTexture", None) is not None
-            or getattr(material, "image", None) is not None
-        )
+        if id(material) not in known:
+            known[id(material)] = len(materials)
+            materials.append(_material(material, unlit))
+        uv = getattr(g.visual, "uv", None)
+        look = materials[known[id(material)]]
+        if uv is None or len(uv) != len(v):
+            uv = np.zeros((len(v), 2))
+            if look.image is not None:  # a texture without coordinates cannot be drawn
+                known[id(material)] = len(materials)
+                materials.append(meshtiles.Material(None, color=look.color, unlit=unlit))
+        turn = np.linalg.inv(m[:3, :3]).T
+        normal = np.asarray(g.vertex_normals) @ turn.T
+        if y_up:
+            normal = normal @ Y_TO_Z.T
+        normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
+        # trimesh turns V upside down; glTF counts it from the top.
+        flipped = np.column_stack([uv[:, 0], 1 - uv[:, 1]])
+        mirrored = np.linalg.det(m[:3, :3]) < 0
+        faces = np.asarray(g.faces)[:, ::-1] if mirrored else np.asarray(g.faces)
         try:
             color = cast(Any, g.visual).to_color().face_colors
             if len(color) != len(g.faces):
                 raise ValueError
         except Exception:
             color = np.array([[190, 195, 200, 255]])
-        col.add(str(node), str(node), "mesh", v, g.faces, color)
-    ctx.progress(0.7, "Preparing the model")
-    glb = None
-    if textured and unit == 1.0:
-        # Keep original materials. Trade-off: components are listed but not pickable in 3D.
-        if suffix == "glb" and y_up:
-            glb = path.read_bytes()
-        else:
-            if not y_up:
-                r = np.eye(4)
-                r[:3, :3] = Y_TO_Z.T
-                scene.apply_transform(r)
-            glb = scene.export(file_type="glb")
-        notes.append("Textures are kept, so single components cannot be picked in the 3D view.")
-    elif textured:
-        notes.append("Textures were dropped because the model had to be rescaled to metres.")
-    meta = col.write(ctx, {"up_axis": "y" if y_up else "z", "pickable": glb is None}, glb)
-    return Outcome(meta, None, None, CAPS, notes)
+        k = len(col.components)
+        col.add(str(node), str(node), "mesh", v, faces, color)
+        if len(col.components) > k:
+            parts.append(
+                meshtiles.Textured(
+                    v,
+                    faces,
+                    flipped,
+                    normal,
+                    np.full(len(v), known[id(material)]),
+                    np.full(len(v), k),
+                )
+            )
+    extra = {"up_axis": "y" if y_up else "z"}
+    if not any(x.image is not None for x in materials):
+        return Outcome(col.write(ctx, extra), None, None, CAPS, notes)
+    ctx.progress(0.3, "Preparing the textured model")
+    if suffix == "glb" and y_up and unit == 1.0 and not col.far():
+        glb = path.read_bytes()
+    else:
+        # Only for the preview in the georeferencing dialog.
+        shift = np.eye(4)
+        shift[:3, :3] = (np.eye(3) if y_up else Y_TO_Z.T) * unit
+        shift[:3, 3] = -(Y_TO_Z.T @ col.origin())
+        scene.apply_transform(shift)
+        glb = scene.export(file_type="glb")
+    joined = meshtiles.weld(parts)
+    return Outcome(col.write(ctx, extra, glb, (joined, materials)), None, None, CAPS, notes)
+
+
+def _unlit(path: Path) -> bool:
+    """Photos already contain the light of the day. Shading them again would be wrong."""
+    with path.open("rb") as f:
+        head = f.read(20)
+        text = f.read(int.from_bytes(head[12:16], "little")) if head[:4] == b"glTF" else b""
+    if not text:
+        text = path.read_bytes()
+    try:
+        used = json.loads(text).get("extensionsUsed", [])
+    except ValueError:
+        return False
+    return "KHR_materials_unlit" in used
+
+
+def _material(material: Any, unlit: bool) -> meshtiles.Material:
+    import io
+
+    image = getattr(material, "baseColorTexture", None)
+    if image is None:
+        image = getattr(material, "image", None)
+    factor = getattr(material, "baseColorFactor", None)
+    if factor is None and image is None:
+        factor = getattr(material, "diffuse", None)
+    color = [1.0, 1.0, 1.0, 1.0]
+    if factor is not None:
+        c = np.asarray(factor, dtype=float).ravel()
+        c = c / 255 if np.asarray(factor).dtype == np.uint8 else c
+        color = [float(x) for x in np.append(c, [1.0] * 4)[:4].clip(0, 1)]
+    if image is None:
+        return meshtiles.Material(None, color=color, unlit=unlit)
+    source = getattr(image, "fp", None)
+    data = b""
+    if source is not None and image.format in ("JPEG", "PNG"):
+        try:  # the original file, so the texture is not compressed a second time
+            source.seek(0)
+            data = source.read()
+        except (OSError, ValueError):
+            data = b""
+    if not data[:4].startswith((b"\xff\xd8", b"\x89PNG")):
+        buf = io.BytesIO()
+        alpha = "A" in image.getbands() or "transparency" in image.info
+        image.convert("RGBA" if alpha else "RGB").save(
+            buf, "PNG" if alpha else "JPEG", **({} if alpha else {"quality": 95})
+        )
+        data = buf.getvalue()
+    return meshtiles.Material(data, color=color, unlit=unlit)
 
 
 @register("glb", "Binary glTF", "mesh", (".glb",))

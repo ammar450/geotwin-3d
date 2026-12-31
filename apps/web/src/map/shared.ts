@@ -4,8 +4,9 @@ import { useQueries } from "@tanstack/react-query";
 import type { FeatureCollection } from "geojson";
 import { useMemo } from "react";
 import { api } from "@/lib/api";
-import { shownLayers } from "@/lib/geo";
-import { useAssetMap, useDatasets, useDefects, useLayers, useProject } from "@/lib/queries";
+import { merge, shownLayers } from "@/lib/geo";
+import { useAssetMap, useDatasets, useDefects, useLayers, useMapConfig, useProject } from "@/lib/queries";
+import { inMode, pickBasemap, roleOf } from "@/lib/render";
 import { type Selection, useStore } from "@/lib/store";
 
 /** Data both views draw. */
@@ -20,11 +21,19 @@ export function useMapData() {
   const after = useStore((s) => s.compare?.after);
   // A coloured change result replaces the point clouds it was made from.
   const covered = useStore((s) => !!s.result?.artifacts.tileset);
-  const shown = useMemo(
+  const viz = useStore((s) => s.viz);
+  const google = useStore((s) => s.google);
+  const chosen = useStore((s) => s.basemap);
+  const config = useMapConfig().data;
+  const on = useMemo(
     () => shownLayers(layers ?? [], datasets ?? [], survey, before && after ? { before, after } : null).filter((s) => !(covered && s.dataset.kind === "pointcloud")),
     [layers, datasets, survey, before, after, covered],
   );
-  return { project, base: `/api/projects/${project.id}`, datasets, shown, assets, defects };
+  // Google's buildings would overlap the project's own models and ground.
+  const shown = useMemo(() => on.filter((s) => inMode(s.dataset, viz) && !(google && ["model", "photo", "elevation"].includes(roleOf(s.dataset)))), [on, viz, google]);
+  const extent = useMemo(() => merge(on.flatMap((s) => (s.dataset.render.bounds ? [s.dataset.render.bounds] : []))), [on]);
+  const basemap = useMemo(() => pickBasemap(chosen, config?.basemaps ?? [], extent), [chosen, config, extent]);
+  return { config, basemap, extent, on, project, base: `/api/projects/${project.id}`, datasets, shown, assets, defects };
 }
 
 /** Vector features as GeoJSON for the 3D view (the 2D view streams vector tiles). */

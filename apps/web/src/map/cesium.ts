@@ -78,9 +78,16 @@ function toHex(css: string): string {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-export function modelStyle(layer: Layer, selected: string | null): Record<string, unknown> {
+/** `colors` maps part ids to a colour, for example the condition of the asset they belong to. */
+export function modelStyle(layer: Layer, selected: string | null, colors: [string, string][] = []): Record<string, unknown> {
   const plain = `color('#ffffff', ${layer.opacity})`;
-  return { color: selected ? { conditions: [[`\${id} === ${quote(selected)}`, "color('#ffb020')"], ["true", plain]] } : plain };
+  const is = (id: string) => `\${id} === ${quote(id)}`;
+  const rules = [...(selected ? [[is(selected), "color('#ffb020')"]] : []), ...colors.map(([id, c]) => [is(id), `color('${c}', ${layer.opacity})`])];
+  const hidden = layer.style.hidden_parts ?? [];
+  return {
+    color: rules.length ? { conditions: [...rules, ["true", plain]] } : plain,
+    ...(hidden.length ? { show: hidden.map((id) => `\${id} !== ${quote(id)}`).join(" && ") } : {}),
+  };
 }
 
 /** Diverging colours: unchanged points stay grey, so real change stands out. */

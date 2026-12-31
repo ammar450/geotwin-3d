@@ -21,8 +21,9 @@ LICENSE = "dl-de/by-2-0"
 CREDIT = "© GeoSN, dl-de/by-2-0, cut to 900 x 900 m"
 # Buildings first: they are what people look for.
 FILES = (
-    ("buildings.zip", "Buildings", None),
+    ("buildings.zip", "Buildings", {"drape": True}),
     ("terrain.tif", "Terrain", {"hillshade": True}),
+    ("orthophoto.tif", "Aerial photo, 19 March 2024", None),
 )
 
 
@@ -38,7 +39,7 @@ def add_example(db: Session, org_id: uuid.UUID, user: User) -> Project:
         org_id=org_id,
         workspace_id=ws.id,
         name="Example: Dresden old town",
-        description="Official terrain and 3D buildings. Delete it whenever you like.",
+        description="Official terrain, aerial photo and 3D buildings. Delete it whenever you like.",
         metric_epsg=25833,
         vertical_datum="DHHN2016 (NHN)",
     )

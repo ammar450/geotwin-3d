@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Boxes, ClipboardCheck, Layers, ListTodo, Ruler, X } from "lucide-react";
+import { Bot, Boxes, ClipboardCheck, Eye, Layers, ListTodo, Ruler, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -11,14 +11,16 @@ import { InspectPanel } from "@/panels/InspectPanel";
 import { JobsPanel, useJobWatcher } from "@/panels/JobsPanel";
 import { LayersPanel } from "@/panels/LayersPanel";
 import { GeorefDialog } from "@/panels/GeorefDialog";
+import { present, ViewPanel } from "@/panels/ViewPanel";
 import { UploadDialog } from "@/panels/UploadDialog";
 import { ClipBar, DrawBar, StatusBar, Swipe, TimeBar, TopBar } from "./Bars";
+import { PresentBar } from "./PresentBar";
 import { Inspector } from "./Inspector";
 import { Button, Empty, IconButton, Note } from "./ui";
 import { api, ApiError, errorText } from "@/lib/api";
 import { boundsOf, merge } from "@/lib/geo";
 import { ProjectContext, useAssetMap, useDatasets, useJobs, useProject } from "@/lib/queries";
-import { type Panel, useStore } from "@/lib/store";
+import { type Panel, restoreDisplay, useStore } from "@/lib/store";
 import { can, type Project } from "@/lib/types";
 
 const CesiumView = dynamic(() => import("@/map/CesiumView"), { ssr: false });
@@ -26,6 +28,7 @@ const MapView = dynamic(() => import("@/map/MapView"), { ssr: false });
 
 const PANELS: [Panel, string, typeof Layers][] = [
   ["layers", "Layers", Layers],
+  ["view", "View", Eye],
   ["assets", "Assets", Boxes],
   ["inspect", "Inspect", ClipboardCheck],
   ["analysis", "Analysis", Ruler],
@@ -105,7 +108,7 @@ function useShortcuts(zoomAll: () => void, help: () => void) {
         c: () => s.set({ clip: { ...s.clip, enabled: !s.clip.enabled } }),
         f: () => latest.current.zoomAll(),
         "?": () => latest.current.help(),
-        escape: () => (s.drawing ? s.cancelDrawing() : s.selection ? s.select(null) : s.set({ result: null })),
+        escape: () => (s.presenting ? present(false) : s.drawing ? s.cancelDrawing() : s.selection ? s.select(null) : s.set({ result: null })),
         ...(s.drawing && t.tagName !== "BUTTON" ? { enter: s.finishDrawing, backspace: s.removePoint } : {}),
       };
       const run = actions[key];
@@ -168,23 +171,20 @@ function NothingToSee({ onUpload }: { onUpload: () => void }) {
 }
 
 function Desk() {
-  const { mode, panel, set, notice } = useStore();
+  const { mode, panel, set, notice, presenting } = useStore();
   const [open, setOpen] = useState(true);
   const [upload, setUpload] = useState(false);
   const [help, setHelp] = useState(false);
   const zoomAll = useZoomAll();
   useShortcuts(zoomAll, () => setHelp(true));
   useJobWatcher();
-  useEffect(() => {
-    const saved = localStorage.getItem("geotwin.basemap");
-    if (saved === "natural" || saved === "osm" || saved === "none") useStore.setState({ basemap: saved });
-  }, []);
+  useEffect(() => restoreDisplay(), []);
   const busy = useJobs().data?.filter((j) => j.status === "queued" || j.status === "running").length ?? 0;
   return (
     <div className="flex h-full flex-col">
-      <TopBar help={help} setHelp={setHelp} />
+      {!presenting && <TopBar help={help} setHelp={setHelp} />}
       <div className="relative flex min-h-0 flex-1">
-        <nav aria-label="Panels" className="flex w-16 shrink-0 flex-col border-r border-line bg-white py-1">
+        <nav aria-label="Panels" className={presenting ? "hidden" : "flex w-16 shrink-0 flex-col border-r border-line bg-white py-1"}>
           {PANELS.map(([k, label, Icon]) => (
             <button
               key={k}
@@ -199,9 +199,10 @@ function Desk() {
             </button>
           ))}
         </nav>
-        {open && (
+        {open && !presenting && (
           <div className="w-80 shrink-0 overflow-y-auto border-r border-line bg-white max-md:absolute max-md:inset-y-0 max-md:left-16 max-md:z-20">
             {panel === "layers" && <LayersPanel onUpload={() => setUpload(true)} />}
+            {panel === "view" && <ViewPanel />}
             {panel === "assets" && <AssetsPanel />}
             {panel === "inspect" && <InspectPanel />}
             {panel === "analysis" && <AnalysisPanel />}
@@ -219,17 +220,17 @@ function Desk() {
             <div className="relative flex-1">
               <CesiumView />
               <Swipe />
-              <ClipBar />
+              {presenting ? <PresentBar /> : <ClipBar />}
             </div>
           )}
           <DrawBar />
           <NothingToSee onUpload={() => setUpload(true)} />
           {notice && <Toast key={notice.n} {...notice} />}
         </main>
-        <Inspector />
+        {!presenting && <Inspector />}
       </div>
-      <TimeBar />
-      <StatusBar />
+      {!presenting && <TimeBar />}
+      {!presenting && <StatusBar />}
       {upload && <UploadDialog onClose={() => setUpload(false)} />}
     </div>
   );

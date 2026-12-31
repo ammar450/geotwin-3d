@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     login_attempts_per_minute: int = 10
     api_requests_per_minute: int = 6000
 
+    # Web hosts that map services may use. The gateway allows the browser the same hosts.
+    map_hosts: str = "tile.openstreetmap.org tiles.maps.eox.at geodienste.sachsen.de"
+    # Optional commercial context maps. The browser needs these keys, so restrict them by website.
+    google_maps_key: str | None = None
+    cesium_ion_token: str | None = None
+
     # Optional LLM (OpenAI-compatible, e.g. local Ollama). Off unless both are set by the operator.
     llm_base_url: str | None = None
     llm_model: str | None = None

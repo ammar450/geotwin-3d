@@ -26,6 +26,7 @@ from starlette.concurrency import run_in_threadpool
 from .. import rendering
 from ..audit import audit, patch
 from ..config import get_settings
+from ..geo import qmesh
 from ..geo import transform as tf
 from ..geo.crs import describe, is_real, parse_crs, suggest_metric_epsg, vertical_name
 from ..geometry import collection, feature, from_db, to_db
@@ -772,29 +773,45 @@ EMPTY_PNG = _empty_png()
 
 
 def _tile(
-    path: Path, z: int, x: int, y: int, style: str, lo: float, hi: float, palette: str
+    path: Path,
+    z: int,
+    x: int,
+    y: int,
+    style: str,
+    lo: float,
+    hi: float,
+    palette: str,
+    size: int = 256,
 ) -> Response:
 
     with Reader(str(path)) as r:
         try:
             single = r.dataset.count < 3
+            indexed = r.dataset.colorinterp[0].name == "palette"
             img = r.tile(
                 x,
                 y,
                 z,
-                tilesize=256,
+                tilesize=size,
                 indexes=1 if single else (1, 2, 3),
                 buffer=1 if style == "hillshade" else None,
+                resampling_method="nearest" if indexed else "bilinear",
             )
         except TileOutsideBounds:
             return Response(EMPTY_PNG, media_type="image/png", headers=CACHE)
-        if r.dataset.colorinterp[0].name == "palette":
+        if img.array.mask.any() and not indexed:
+            # Interpolation mixed the outermost pixels with nothing, which drew a dark outline.
+            from scipy.ndimage import binary_dilation
+
+            gone = binary_dilation(np.ma.getmaskarray(img.array).any(0), iterations=1)
+            img.array = np.ma.MaskedArray(img.array.data, np.broadcast_to(gone, img.array.shape))
+        if indexed:
             return Response(img.render(colormap=r.colormap), media_type="image/png", headers=CACHE)
         eight_bit = r.dataset.dtypes[0] == "uint8"
     if style == "hillshade":
         # Ground size of a Web Mercator pixel at this latitude.
         lat = math.atan(math.sinh(math.pi * (1 - 2 * (y + 0.5) / 2**z)))
-        cell = 40075016.68 * math.cos(lat) / (256 * 2**z)
+        cell = 40075016.68 * math.cos(lat) / (size * 2**z)
         band = img.array[0].astype("f8").filled(np.nan)
         dy, dx = np.gradient(band, cell)
         slope, aspect = np.arctan(np.hypot(dx, dy)), np.arctan2(dy, -dx)
@@ -813,6 +830,10 @@ def _tile(
         return Response(buf.getvalue(), media_type="image/png", headers=CACHE)
     if single or not eight_bit:
         img.rescale(((lo, hi if hi > lo else lo + 1),))
+    if eight_bit and not single and not np.ma.getmaskarray(img.array).any():
+        # Photos: five times smaller and faster than PNG. The stored file keeps every pixel.
+        jpeg = img.render(img_format="JPEG", add_mask=False, quality=92, subsampling=0)
+        return Response(jpeg, media_type="image/jpeg", headers=CACHE)
     return Response(
         img.render(colormap=cmap.get(palette) if single else None),
         media_type="image/png",
@@ -830,7 +851,9 @@ def raster_tile(
     y: int,
     db: Db,
     style: Literal["color", "hillshade"] = "color",
+    large: bool = False,
 ) -> Response:
+    """Map tile of 256 pixels, or 512 with `large`: as sharp as the next level, in fewer requests."""
     _, v, path = _raster(a, did, db)
     palette = "viridis" if v.meta["role"] == "dem" else "gray"
     return _tile(
@@ -842,24 +865,55 @@ def raster_tile(
         v.meta["p02"],
         v.meta["p98"],
         palette,
+        512 if large else 256,
     )
 
 
-@router.get("/datasets/{did}/v{number}/terrain/{z}/{x}/{y}")
-def terrain(a: Viewer, did: uuid.UUID, number: int, z: Z, x: int, y: int, db: Db) -> Response:
-    """65x65 float32 heights on Cesium's geographic grid. Outside the DEM the height is 0."""
-
+def _dem(a: Any, did: uuid.UUID, db: Db) -> tuple[DatasetVersion, Path]:
     ds, v, path = _raster(a, did, db)
     if "terrain" not in ds.capabilities:
         raise HTTPException(422, "Only elevation models can be used as terrain")
-    n, size = 65, 180 / 2**z
-    west, north = -180 + x * size, 90 - y * size
+    return v, path
+
+
+@router.get("/datasets/{did}/v{number}/terrain/layer.json")
+def terrain_layer(a: Viewer, did: uuid.UUID, number: int, db: Db) -> dict[str, Any]:
+    """Describes the elevation model to CesiumTerrainProvider."""
+    v, _ = _dem(a, did, db)
     b = v.render["bounds"]
-    out = np.zeros((n, n), dtype="<f4")
-    if west < b[3] and west + size > b[0] and north > b[1] and north - size < b[4]:
-        # Heights belong to the tile's grid posts, so extend by half a post spacing.
-        h = size / (n - 1) / 2
-        box = (west - h, max(north - size - h, -90), west + size + h, min(north + h, 90))
+    degrees = (b[3] - b[0]) * math.cos(math.radians((b[1] + b[4]) / 2))
+    finest = qmesh.finest_level(degrees * 111_320 / v.meta["width"])
+    ds = db.get_one(Dataset, did)
+    return {
+        "tilejson": "2.1.0",
+        "format": "quantized-mesh-1.0",
+        "version": f"{number}.0.0",
+        "scheme": "tms",
+        "projection": "EPSG:4326",
+        "attribution": ds.attribution or "",
+        # The query changes with the height correction, so old tiles are not reused.
+        "tiles": ["{z}/{x}/{y}.terrain?h=" + str(v.vertical_offset_m)],
+        "bounds": [-180, -90, 180, 90],
+        "extensions": ["octvertexnormals"],
+        "available": qmesh.available(b, finest),
+    }
+
+
+@router.get("/datasets/{did}/v{number}/terrain/{z}/{x}/{y}.terrain")
+def terrain(a: Viewer, did: uuid.UUID, number: int, z: Z, x: int, y: int, db: Db) -> Response:
+    """Quantized-mesh tile with normals. Outside the model the ground is flat at its lowest height."""
+    v, path = _dem(a, did, db)
+    if not (0 <= x < 2 ** (z + 1) and 0 <= y < 2**z):
+        raise HTTPException(404, "No such tile")
+    n, size = qmesh.POSTS + 2, 180 / 2**z
+    step = size / (qmesh.POSTS - 1)
+    west, south = -180 + x * size, -90 + y * size
+    b = v.render["bounds"]
+    grid = np.full((n, n), b[2], dtype="f8")
+    if west < b[3] and west + size > b[0] and south < b[4] and south + size > b[1]:
+        # Heights belong to grid posts, so the box reaches half a spacing beyond the outer ones.
+        h = 1.5 * step
+        box = (west - h, max(south - h, -90), west + size + h, min(south + size + h, 90))
         with Reader(str(path)) as r:
             img = r.part(
                 box,
@@ -870,9 +924,13 @@ def terrain(a: Viewer, did: uuid.UUID, number: int, z: Z, x: int, y: int, db: Db
                 indexes=1,
                 resampling_method="bilinear",
             )
-        out[:] = img.array[0].astype("f4").filled(0)
-        out[out != 0] += v.vertical_offset_m
-    return Response(out.tobytes(), media_type="application/octet-stream", headers=CACHE)
+        heights = np.ma.masked_invalid(img.array[0].astype("f8")) + v.vertical_offset_m
+        grid = heights.filled(b[2])[::-1]
+    return Response(
+        qmesh.encode(grid, west, south, size),
+        media_type="application/vnd.quantized-mesh",
+        headers=CACHE,
+    )
 
 
 MEDIA = {
@@ -881,6 +939,7 @@ MEDIA = {
     ".b3dm": "application/octet-stream",
     ".glb": "model/gltf-binary",
     ".jpg": "image/jpeg",
+    ".png": "image/png",
     ".bin": "application/octet-stream",
 }
 

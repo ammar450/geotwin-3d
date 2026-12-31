@@ -1,0 +1,11 @@
+#!/bin/sh
+# Turns host names into Content-Security-Policy sources. Anything that is not a host name is dropped.
+GEOTWIN_CSP_HOSTS=""
+for h in ${GEOTWIN_MAP_HOSTS:-tile.openstreetmap.org tiles.maps.eox.at geodienste.sachsen.de} ${GEOTWIN_EXTRA_HOSTS:-}; do
+    case "$h" in
+        *[!A-Za-z0-9.:-]*) echo "Ignored map host: $h" ;;
+        *) GEOTWIN_CSP_HOSTS="$GEOTWIN_CSP_HOSTS https://$h" ;;
+    esac
+done
+export GEOTWIN_CSP_HOSTS
+export NGINX_ENVSUBST_FILTER=GEOTWIN_CSP_HOSTS

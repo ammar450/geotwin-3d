@@ -136,6 +136,7 @@ function DatasetRow({ dataset: d, layer, editor }: { dataset: Dataset; layer?: L
   const { note, run } = useAction();
   const { flyTo, select } = useStore();
   const bounds: Bounds | null | undefined = d.render.bounds;
+  const photo = useDatasets().data?.find((x) => x.status === "ready" && x.kind === "raster" && x.meta.role === "image");
 
   const change = (patch: Partial<Layer>, undoable = true) =>
     run(async () => {
@@ -159,7 +160,7 @@ function DatasetRow({ dataset: d, layer, editor }: { dataset: Dataset; layer?: L
         <button type="button" className="min-w-0 flex-1 py-1 text-left" onClick={() => select({ type: "dataset", id: d.id })}>
           <span className="block truncate text-sm font-medium">{d.name}</span>
           <span className={`block text-xs ${d.status === "failed" ? "text-bad" : d.status === "needs_crs" ? "text-warn" : "text-soft"}`}>
-            {d.status === "ready" ? `${d.format.toUpperCase()}${d.meta.points ? `, ${d.meta.points.toLocaleString("en-GB")} points` : ""}` : STATUS[d.status]}
+            {d.status === "ready" ? `${d.format.toUpperCase()}${d.meta.points ? `, ${d.meta.points.toLocaleString("en-GB")} points` : ""}${d.meta.splats ? `, ${d.meta.splats.toLocaleString("en-GB")} splats` : ""}` : STATUS[d.status]}
             {d.synthetic && ", synthetic"}
           </span>
         </button>
@@ -181,10 +182,22 @@ function DatasetRow({ dataset: d, layer, editor }: { dataset: Dataset; layer?: L
           {note}
           {layer && d.status === "ready" && (
             <>
-              <Field label={`Opacity: ${Math.round(layer.opacity * 100)} %`}>
+              {d.kind !== "splat" && <Field label={`Opacity: ${Math.round(layer.opacity * 100)} %`}>
                 <input type="range" className="w-full accent-brand" min={0.1} max={1} step={0.05} defaultValue={layer.opacity} disabled={!editor} onPointerUp={(e) => void change({ opacity: Number(e.currentTarget.value) })} onKeyUp={(e) => void change({ opacity: Number(e.currentTarget.value) })} />
-              </Field>
+              </Field>}
               {d.kind === "pointcloud" && <CloudStyle dataset={d} layer={layer} disabled={!editor} onChange={style} />}
+              {d.kind === "mesh" && !d.meta.textured && <p className="text-xs text-soft">Model without photo textures.</p>}
+              {d.kind === "mesh" && !d.meta.textured && photo && (
+                <Check label={`Lay ${photo.name} over the roofs`} checked={!!layer.style.drape} disabled={!editor} onChange={(e) => void style({ drape: e.target.checked })} />
+              )}
+              {d.kind === "mesh" && !d.meta.textured && layer.style.drape && <p className="text-xs text-soft">The photo was taken from above, so walls only repeat the colour of the roof edge.</p>}
+              {d.kind === "mesh" && d.meta.pickable_components !== false && <Check label="Colour by condition of the assets" checked={!!layer.style.by_condition} disabled={!editor} onChange={(e) => void style({ by_condition: e.target.checked })} />}
+              {!!layer.style.hidden_parts?.length && (
+                <Button disabled={!editor} onClick={() => void style({ hidden_parts: [] })}>
+                  Show {layer.style.hidden_parts.length} hidden parts
+                </Button>
+              )}
+              {d.kind === "raster" && d.meta.role === "dem" && <Check label="Surface model: includes roofs and trees" checked={!!layer.style.surface_model} disabled={!editor} onChange={(e) => void style({ surface_model: e.target.checked })} />}
               {d.kind === "raster" && d.meta.role === "dem" && <Check label="Shaded relief" checked={!!layer.style.hillshade} disabled={!editor} onChange={(e) => void style({ hillshade: e.target.checked })} />}
             </>
           )}

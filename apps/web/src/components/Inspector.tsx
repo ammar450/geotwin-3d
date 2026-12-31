@@ -10,7 +10,7 @@ import { Button, ConditionLabel, Empty, Field, IconButton, Input, Note, Rows, Se
 import { api, errorText } from "@/lib/api";
 import { day, moment, title } from "@/lib/format";
 import { boundsOf } from "@/lib/geo";
-import { useAsset, useAssetMap, useDatasets, useDefects, useInspections, useP, useProject, useRefresh, useTasks, useTypes } from "@/lib/queries";
+import { useAsset, useAssetMap, useDatasets, useDefects, useInspections, useLayers, useP, useProject, useRefresh, useTasks, useTypes } from "@/lib/queries";
 import { type Selection, useStore } from "@/lib/store";
 import { type Asset, can } from "@/lib/types";
 
@@ -248,6 +248,7 @@ function PartDetails({ selection: s }: { selection: Extract<Selection, { type: "
     <>
       <Section title={part.data?.name || s.id}>
         <Rows rows={[["Dataset", dataset?.name ?? "–"], ...(part.data?.type ? [["Class", part.data.type] as [string, string]] : []), ["Identifier", s.id]]} />
+        {s.type === "component" && <HidePart dataset={s.dataset} id={s.id} />}
       </Section>
       {can(project.role, "editor") && dataset?.capabilities.includes("components") && (
         <Section title="Not registered as an asset">
@@ -277,5 +278,36 @@ function PartDetails({ selection: s }: { selection: Extract<Selection, { type: "
         </Section>
       )}
     </>
+  );
+}
+
+/** Hides one part of a model in 3D. The layer settings bring it back. */
+function HidePart({ dataset, id }: { dataset: string; id: string }) {
+  const project = useProject();
+  const layer = useLayers().data?.find((l) => l.dataset_id === dataset);
+  const refresh = useRefresh();
+  const { busy, note, run } = useAction();
+  if (!layer || !can(project.role, "editor")) return null;
+  const parts = layer.style.hidden_parts ?? [];
+  const send = async (hidden_parts: string[]) => {
+    await api(`/projects/${project.id}/layers/${layer.id}`, { method: "PATCH", json: { style: { ...layer.style, hidden_parts } } });
+    await refresh("layers");
+  };
+  return (
+    <div className="mt-2">
+      <Button
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            await send([...parts, id]);
+            useStore.getState().select(null);
+            useStore.getState().did({ label: "hiding a part", undo: () => send(parts), redo: () => send([...parts, id]) });
+          })
+        }
+      >
+        Hide this part
+      </Button>
+      {note}
+    </div>
   );
 }

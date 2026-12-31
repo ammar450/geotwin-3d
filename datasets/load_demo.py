@@ -1,7 +1,7 @@
 """Creates a demonstration project through the public API.
 
     python datasets/make_synthetic.py            (yard)
-    python datasets/fetch.py get --demo dresden  (dresden, bridge or change)
+    python datasets/fetch.py get --demo dresden  (dresden, bridge, change, photomesh or splats)
     python datasets/load_demo.py dresden --email you@example.org
 
 The account is created if it does not exist. The password is asked for, or read from the
@@ -122,8 +122,22 @@ def dresden(api):
                       25833, "DHHN2016 (NHN)")
     folder, credit = source("dresden-dgm1")
     api.upload(next(folder.glob("*.tif")), "Terrain DGM1", **credit)
+    folder, credit = source("dresden-dom1")
+    dom = api.upload(next(folder.glob("*.tif")), "Surface model DOM1", **credit)
+    layer = next(x for x in api("/layers") if x["dataset_id"] == dom["id"])
+    # For analysis. As ground it would bury the buildings.
+    api(f"/layers/{layer['id']}", {"visible": False, "style": {"surface_model": True}}, "PATCH")
+    folder, credit = source("dresden-dop20")
+    api.upload(next(folder.glob("*.tif")), "Orthophoto DOP20, 19 March 2024", **credit)
+    api("/basemaps", {
+        "name": "GeoSN aerial photo, 20 cm (online)", "type": "wms", "group": "aerial",
+        "url": "https://geodienste.sachsen.de/wms_geosn_dop-rgb/guest", "layer": "sn_dop_020",
+        "attribution": "© GeoSN, dl-de/by-2-0", "max_zoom": 19,
+        "bounds": [11.8, 50.1, 15.1, 51.7]})
     folder, credit = source("dresden-lod2")
     d = api.upload(next(folder.glob("*.gml")), "Buildings LoD2", **credit)
+    layer = next(x for x in api("/layers") if x["dataset_id"] == d["id"])
+    api(f"/layers/{layer['id']}", {"style": {"drape": True}}, "PATCH")
     n = api(f"/datasets/{d['id']}/register-assets", {"code_prefix": "DD-"})["created"]
     print(f"  {n} buildings registered as assets")
     a = api("/assets?limit=1&sort=code")["items"][0]
@@ -131,6 +145,41 @@ def dresden(api):
             [{"key": "access", "label": "Roof accessible", "type": "boolean", "required": True}],
             {"access": True}, "fair",
             [{"title": "Loose tiles", "classification": "roofing", "severity": "medium"}])
+    return pid
+
+
+def place(api, d, crs, at, turn=((1, 0, 0), (0, 1, 0), (0, 0, 1)), **more):
+    """Puts a model without coordinates at a position given in metres of `crs`."""
+    m = [[*turn[i], at[i]] for i in range(3)] + [[0, 0, 0, 1]]
+    api(f"/datasets/{d['id']}/georeference", {"crs": crs, "transform": m, "method": "manual", **more})
+    return api.ready(d["id"], "  placed")
+
+
+def photomesh(api):
+    """Real photo textures. The author publishes the position, but neither direction nor scale."""
+    from pyproj import Transformer
+
+    pid = api.project("Photo mesh: bunker LO36",
+                      "Mesh from photos, at the position its author published (50.65258 N, "
+                      "14.02502 E). Its direction, height and scale are not documented, so do not "
+                      "measure in it.", 25833, "unknown")
+    folder, credit = source("photomesh-bunker")
+    d = api.upload(folder / "bunker-lo36.glb", "Bunker LO36, photo mesh", **credit)
+    e, n = Transformer.from_crs(4326, 25833, always_xy=True).transform(14.0250173, 50.6525751)
+    low = d["meta"]["bounds"][2]
+    place(api, d, "25833", (e, n, -low))
+    return pid
+
+
+def splats(api):
+    pid = api.project("Gaussian splats: building facade",
+                      "Splats and their reference point cloud share one system in metres. The real "
+                      "place is not published: the position on the map is ARBITRARY.", 32632, "unknown")
+    folder, credit = source("splats-facade")
+    for pattern, name in (("*.ply", "Facade, Gaussian splats"), ("*.e57", "Facade, reference points")):
+        d = api.upload(next(folder.rglob(pattern)), name, **credit)
+        place(api, d, "32632", (500000, 5000000, 8),
+              turn=((0, -1, 0), (0, 0, -1), (1, 0, 0)))  # the file's X axis points up
     return pid
 
 
@@ -202,7 +251,7 @@ def yard(api):
 WINDOW = (89770, 443730, 90020, 443980)
 
 if __name__ == "__main__":
-    demos = {f.__name__: f for f in (dresden, bridge, change, yard)}
+    demos = {f.__name__: f for f in (dresden, bridge, change, yard, photomesh, splats)}
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     a.add_argument("demo", choices=demos)
     a.add_argument("--email", required=True)

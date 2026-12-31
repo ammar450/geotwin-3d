@@ -12,10 +12,10 @@ Please report problems privately through GitHub's "Report a vulnerability". Do n
 | Harmful files | Format check, size limits, archive entry and expansion limits, safe names | yes |
 | Attacks through parsers | Worker runs as user 10001, read-only system, no capabilities, memory limit, no internet | checked in the running container |
 | SQL injection | Bound parameters only. Attribute filters use a fixed set of operators | yes |
-| Server-side requests | No endpoint accepts an address to fetch. Archives cannot refer to outside files | partly |
+| Server-side requests | No endpoint accepts an address to fetch. Map services are contacted by the browser, and only on hosts in `GEOTWIN_MAP_HOSTS`. Archives cannot refer to outside files | partly |
 | Script injection | Content Security Policy, no raw HTML | header is tested |
 | Assistant misuse | Only read-only typed tools with the user's rights. Areas come from the user's drawing only | yes, including invented tools |
-| Data leaving the system | Nothing by default. With a language model, question texts and tool descriptions are sent, never records | yes |
+| Data leaving the system | No project data by default. Online base maps, once chosen, see which area you look at. The offline maps do not. With a language model, question texts and tool descriptions are sent, never records | yes |
 
 ## Dependencies
 

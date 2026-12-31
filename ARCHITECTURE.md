@@ -83,3 +83,14 @@ erDiagram
 7. **Configuration inside the gateway image.** Docker Desktop could not mount files from some drives.
 8. **No multisampling, sky or fog in 3D.** This raised the frame rate from about 15 to 30 fps on
    integrated graphics.
+   Since the quality levels exist, this describes "Balanced". "Ultra" adds shadows and multisampling.
+9. **Terrain tiles are made on request.** The API cuts quantized-mesh tiles from the stored elevation
+   file. No extra terrain service, and a corrected height applies at once.
+10. **Splats are repacked as SPZ in glTF.** Cesium draws splats only from this form. They keep their
+    own axes and the tileset carries the position, because turning the colour functions loses detail.
+11. **Photo meshes get simplified parents, never simplified leaves.** Close up you always see the
+    original triangles and textures.
+12. **Map services are contacted by the browser, not by the server.** The operator lists the allowed
+    hosts, which also form the Content Security Policy. A server-side proxy would open an SSRF path.
+13. **One height reference per project, no silent geoid shift.** Shifting only the display would make
+    drawn and measured heights differ.

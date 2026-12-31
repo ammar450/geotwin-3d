@@ -14,7 +14,7 @@ export function LocalViewer({ dataset, marks, onPick }: { dataset: Dataset; mark
   const pick = useRef(onPick);
   const setMarks = useRef<((m: number[][]) => void) | null>(null);
   const [state, setState] = useState("Loading preview…");
-  const file = `/api/projects/${project.id}/datasets/${dataset.id}/v${dataset.version}/files/${dataset.kind === "pointcloud" ? "preview.bin" : "model.glb"}`;
+  const file = `/api/projects/${project.id}/datasets/${dataset.id}/v${dataset.version}/files/${dataset.kind !== "mesh" ? "preview.bin" : "model.glb"}`;
 
   const bounds = dataset.meta.bounds ? JSON.stringify(dataset.meta.bounds) : null;
   const modelOrigin = dataset.meta.origin ? JSON.stringify(dataset.meta.origin) : null;
@@ -42,7 +42,7 @@ export function LocalViewer({ dataset, marks, onPick }: { dataset: Dataset; mark
       let object: InstanceType<typeof THREE.Object3D>;
       // Files store positions relative to an origin, because GPUs only have 32-bit floats.
       const origin = new THREE.Vector3();
-      if (dataset.kind === "pointcloud") {
+      if (dataset.kind !== "mesh") {
         const n = Math.floor(data.byteLength / 15);
         const xyz = new Float32Array(data, 0, n * 3);
         const g = new THREE.BufferGeometry();

@@ -12,6 +12,7 @@ x-app: &app
     GEOTWIN_ALLOW_REGISTRATION: ${GEOTWIN_ALLOW_REGISTRATION:-true}
     GEOTWIN_EXAMPLE_PROJECT: ${GEOTWIN_EXAMPLE_PROJECT:-true}
     GEOTWIN_COOKIE_SECURE: ${GEOTWIN_COOKIE_SECURE:-false}
+    GEOTWIN_MAP_HOSTS: ${GEOTWIN_MAP_HOSTS:-tile.openstreetmap.org tiles.maps.eox.at geodienste.sachsen.de}
     GEOTWIN_MAX_UPLOAD_BYTES: ${GEOTWIN_MAX_UPLOAD_BYTES:-5368709120}
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
@@ -64,6 +65,8 @@ services:
       GEOTWIN_LLM_BASE_URL: ${GEOTWIN_LLM_BASE_URL:-}
       GEOTWIN_LLM_MODEL: ${GEOTWIN_LLM_MODEL:-}
       GEOTWIN_LLM_API_KEY: ${GEOTWIN_LLM_API_KEY:-}
+      GEOTWIN_GOOGLE_MAPS_KEY: ${GEOTWIN_GOOGLE_MAPS_KEY:-}
+      GEOTWIN_CESIUM_ION_TOKEN: ${GEOTWIN_CESIUM_ION_TOKEN:-}
     volumes: [storage:/data]
     tmpfs: ["/tmp:size=512m,mode=1777"]
     networks: [internal, edge]
@@ -118,6 +121,10 @@ services:
     # The configuration is part of the image: no host folder has to be shared with Docker.
     image: geotwin-gateway:${GEOTWIN_VERSION:-local}
     build: ./infra/nginx
+    environment:
+      # Map services the browser may contact. A key opens the hosts of its provider.
+      GEOTWIN_MAP_HOSTS: ${GEOTWIN_MAP_HOSTS:-tile.openstreetmap.org tiles.maps.eox.at geodienste.sachsen.de}
+      GEOTWIN_EXTRA_HOSTS: ${GEOTWIN_GOOGLE_MAPS_KEY:+tile.googleapis.com} ${GEOTWIN_CESIUM_ION_TOKEN:+api.cesium.com assets.ion.cesium.com}
     ports: ["${GEOTWIN_BIND:-127.0.0.1}:${GEOTWIN_PORT:-3080}:8080"]
     networks: [edge]
     restart: unless-stopped

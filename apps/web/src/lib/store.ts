@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { View } from "./camera";
+import type { Quality, VizMode } from "./render";
 import type { Bounds, Position3, Result } from "./types";
 
 export type Mode = "2d" | "3d" | "split";
@@ -10,7 +11,7 @@ export type Selection =
   | { type: "component"; dataset: string; id: string }
   | { type: "feature"; dataset: string; id: string }
   | { type: "defect"; id: string };
-export type Panel = "layers" | "assets" | "inspect" | "analysis" | "jobs" | "assistant";
+export type Panel = "view" | "layers" | "assets" | "inspect" | "analysis" | "jobs" | "assistant";
 
 export interface Drawing {
   kind: DrawKind;
@@ -44,7 +45,21 @@ interface State {
   view: (View & { source: string }) | null;
   target: { bounds: Bounds; n: number } | null;
   cursor: Position3 | null;
-  basemap: "natural" | "osm" | "none";
+  /** "auto", "natural", "none", "ion" or the id of a map from the server. */
+  basemap: string;
+  basemapOpacity: number;
+  viz: VizMode;
+  quality: Quality;
+  sun: boolean;
+  /** Compass direction the light comes from. */
+  sunFrom: number;
+  exaggeration: number;
+  /** Full-screen view without tools, for showing results to others. */
+  presenting: boolean;
+  orbit: boolean;
+  google: boolean;
+  /** Metres that Google's tiles, which use ellipsoidal heights, are lowered to meet the project's heights. */
+  googleDrop: number;
   terrain: "auto" | "level" | "ellipsoid" | string;
   clip: Clip;
   survey: string | null;
@@ -83,7 +98,17 @@ const initial = {
   view: null,
   target: null,
   cursor: null,
-  basemap: "natural" as const,
+  basemap: "auto",
+  basemapOpacity: 1,
+  viz: "engineering" as VizMode,
+  quality: "auto" as Quality,
+  sun: false,
+  sunFrom: 225,
+  exaggeration: 1,
+  presenting: false,
+  orbit: false,
+  google: false,
+  googleDrop: 0,
   terrain: "auto",
   clip: { enabled: false, top: null, azimuth: null, offset: 0 },
   survey: null,
@@ -100,7 +125,11 @@ export const useStore = create<State>()((set, get) => ({
   set: (s) => set(s),
   reset: () => set(initial),
   select: (selection) => set({ selection }),
-  draw: (kind, done) => set({ drawing: { kind, points: [], done, finished: false } }),
+  draw: (kind, done) => {
+    // Google's terms allow its tiles as a picture only, and its heights are not the project's.
+    if (get().google) return get().notify("Switch off the Google view before drawing or measuring");
+    set({ drawing: { kind, points: [], done, finished: false } });
+  },
   addPoint: (p) => {
     const d = get().drawing;
     if (!d) return;
@@ -156,3 +185,20 @@ export const useStore = create<State>()((set, get) => ({
     }
   },
 }));
+
+/** Personal display settings survive a reload. Everything else belongs to the project. */
+const KEPT = ["basemap", "basemapOpacity", "quality", "sun", "sunFrom"] as const;
+const KEY = "geotwin.display";
+
+export function restoreDisplay() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>;
+    const ok = Object.fromEntries(KEPT.filter((k) => typeof saved[k] === typeof initial[k]).map((k) => [k, saved[k]]));
+    useStore.setState(ok as Partial<State>);
+  } catch {
+    localStorage.removeItem(KEY);
+  }
+  return useStore.subscribe((s, old) => {
+    if (KEPT.some((k) => s[k] !== old[k])) localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(KEPT.map((k) => [k, s[k]]))));
+  });
+}

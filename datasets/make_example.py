@@ -14,6 +14,7 @@ for name in ("PROJ_LIB", "PROJ_DATA", "GDAL_DATA"):
 import numpy as np
 import rasterio
 from lxml import etree
+from rasterio.shutil import copy as rio_copy
 from rasterio.windows import from_bounds
 
 HERE = Path(__file__).resolve().parent
@@ -30,6 +31,18 @@ with rasterio.open(next((HERE / "downloads/dresden-dgm1").glob("*.tif"))) as s:
                        height=w.height, transform=s.window_transform(w), compress="deflate",
                        predictor=3, tiled=True, **p) as d:
         d.write(s.read(1, window=w), 1)
+
+# The full tile has 20 cm pixels. They are kept; only JPEG compression is added to save space.
+with rasterio.open(next((HERE / "downloads/dresden-dop20").glob("*.tif"))) as s:
+    w = from_bounds(*BOX, s.transform).round_offsets().round_lengths()
+    data, where = s.read(window=w), s.window_transform(w)
+with rasterio.MemoryFile() as mem:
+    with mem.open(driver="GTiff", count=3, dtype="uint8", width=w.width, height=w.height,
+                  transform=where, crs="EPSG:25833") as d:
+        d.write(data)
+    with mem.open() as d:
+        rio_copy(d, OUT / "orthophoto.tif", driver="COG", compress="JPEG", quality=85,
+                 overview_resampling="average")
 
 parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
 tree = etree.parse(next((HERE / "downloads/dresden-lod2").glob("*.gml")), parser)

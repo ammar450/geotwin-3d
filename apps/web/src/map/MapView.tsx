@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { errorText } from "@/lib/api";
 import { differs, rangeToZoom, zoomToRange } from "@/lib/camera";
 import { CONDITION_COLOR } from "@/lib/geo";
+import { maplibreTemplate } from "@/lib/render";
 import { useStore } from "@/lib/store";
 import type { Bounds } from "@/lib/types";
 import { decode, ROLE_LOOK, useMapData } from "./shared";
@@ -17,8 +18,12 @@ const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 const roleMatch = (key: "color" | "size" | "width" | "fill", other: string | number) =>
   ["match", ["get", "role"], ...Object.entries(ROLE_LOOK).flatMap(([k, v]) => [k, v[key] ?? other]), other] as unknown as string;
 
+/** MapLibre knows custom protocols globally, so there is one for all maps. */
+let protocol: import("pmtiles").Protocol | null = null;
+
 const base: StyleSpecification = {
   version: 8,
+  glyphs: `${typeof location === "undefined" ? "" : location.origin}/basemap/fonts/{fontstack}/{range}.pbf`,
   sources: {
     land: { type: "geojson", data: "/basemap/land.json", attribution: "Natural Earth" },
     outlines: { type: "geojson", data: EMPTY },
@@ -61,8 +66,11 @@ export default function MapView() {
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibre | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { base: api, shown, assets, defects } = useMapData();
-  const { selection, drawing, result, basemap, target, view, synced } = useStore();
+  const { base: api, shown, assets: allAssets, defects: allDefects, basemap } = useMapData();
+  const { selection, drawing, result, target, view, synced, viz, sun, basemapOpacity } = useStore();
+  const world = useStore((s) => s.basemap) !== "none";
+  const assets = viz === "engineering" ? allAssets : undefined;
+  const defects = viz === "engineering" ? allDefects : undefined;
 
   useEffect(() => {
     let m: MapLibre | null = null;
@@ -111,10 +119,12 @@ export default function MapView() {
 
   // --- Dataset layers ----------------------------------------------------------------------------
   const spec = JSON.stringify([
-    ...(basemap === "osm" ? [{ id: "osm", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], alpha: 1, kind: "raster", b: null, credit: "© OpenStreetMap contributors", max: 19 }] : []),
+    ...(basemap?.kind === "raster"
+      ? [{ id: "basemap", tiles: [maplibreTemplate(basemap)], alpha: basemapOpacity, kind: "raster", b: basemap.bounds ? [basemap.bounds[0], basemap.bounds[1], 0, basemap.bounds[2], basemap.bounds[3], 0] : null, credit: basemap.attribution, max: basemap.max_zoom, size: basemap.tile_size, tms: basemap.tms }]
+      : []),
     ...shown.flatMap(({ dataset: d, layer: l }) =>
       d.kind === "raster"
-        ? [{ id: `ds-${d.id}`, kind: "raster", b: d.render.bounds, alpha: l.opacity, credit: d.attribution, max: 22, tiles: [`${api}/datasets/${d.id}/v${d.version}/tiles/{z}/{x}/{y}.png${l.style.hillshade ? "?style=hillshade" : ""}`] }]
+        ? [{ id: `ds-${d.id}`, kind: "raster", b: d.render.bounds, alpha: l.opacity, credit: d.attribution, max: d.render.max_zoom ?? 22, tiles: [`${api}/datasets/${d.id}/v${d.version}/tiles/{z}/{x}/{y}.png${l.style.hillshade && !sun ? "?style=hillshade" : ""}`] }]
         : d.kind === "vector" || d.kind === "imagery"
           ? [{ id: `ds-${d.id}`, kind: "vector", b: d.render.bounds, alpha: l.opacity, credit: d.attribution, max: 20, tiles: [`${api}/datasets/${d.id}/v${d.version}/mvt/{z}/{x}/{y}.pbf?r=${encodeURIComponent(JSON.stringify(d.render.bounds))}`] }]
           : [],
@@ -123,14 +133,14 @@ export default function MapView() {
   ]);
   useEffect(() => {
     if (!map) return;
-    const list = JSON.parse(spec) as { id: string; kind: "raster" | "vector"; b: Bounds | null; alpha: number; credit: string; max: number; tiles: string[] }[];
+    const list = JSON.parse(spec) as { id: string; kind: "raster" | "vector"; b: Bounds | null; alpha: number; credit: string; max: number; tiles: string[]; size?: number; tms?: boolean }[];
     const added: string[] = [];
     for (const s of list) {
       const tiles = s.tiles.map((t) => (t.startsWith("/") ? location.origin + t : t));
       const common = { tiles, maxzoom: s.max, attribution: s.credit, ...(s.b ? { bounds: [s.b[0], s.b[1], s.b[3], s.b[4]] as [number, number, number, number] } : {}) };
       const before = "outlines-fill";
       if (s.kind === "raster") {
-        map.addSource(s.id, { type: "raster", tileSize: 256, ...common });
+        map.addSource(s.id, { type: "raster", tileSize: s.size ?? 256, ...(s.tms ? { scheme: "tms" as const } : {}), ...common });
         map.addLayer({ id: s.id, type: "raster", source: s.id, paint: { "raster-opacity": s.alpha, "raster-fade-duration": 0 } }, before);
         added.push(s.id);
       } else {
@@ -142,14 +152,58 @@ export default function MapView() {
         added.push(`${s.id}-f`, `${s.id}-l`, `${s.id}-p`);
       }
     }
-    map.setLayoutProperty("land", "visibility", basemap === "natural" ? "visible" : "none");
-    map.setLayoutProperty("borders", "visibility", basemap === "natural" ? "visible" : "none");
+    for (const id of ["land", "borders"]) map.setLayoutProperty(id, "visibility", world ? "visible" : "none");
     return () => {
       if ((map as unknown as { _removed?: boolean })._removed) return;
       for (const l of added) if (map.getLayer(l)) map.removeLayer(l);
       for (const s of list) if (map.getSource(s.id)) map.removeSource(s.id);
     };
-  }, [map, spec, basemap]);
+  }, [map, spec, world]);
+
+  // --- Offline street map ------------------------------------------------------------------------
+  const streets = basemap?.kind === "pmtiles" ? basemap : null;
+  useEffect(() => {
+    if (!map || !streets) return;
+    let gone = false;
+    const added: string[] = [];
+    void (async () => {
+      const [ml, { Protocol }, { layers, namedFlavor }, { archive }] = await Promise.all([import("maplibre-gl"), import("pmtiles"), import("@protomaps/basemaps"), import("./streets")]);
+      if (gone) return;
+      if (!protocol) {
+        protocol = new Protocol();
+        ml.addProtocol("pmtiles", protocol.tile);
+      }
+      const file = archive(streets.url);
+      protocol.add(file);
+      map.addSource("streets", { type: "vector", url: `pmtiles://${file.source.getKey()}`, attribution: streets.attribution });
+      // Below everything else. Icons are left out: they would need an online sprite.
+      const first = map.getStyle().layers.find((l) => !["water", "land", "borders"].includes(l.id))?.id;
+      for (const l of layers("streets", namedFlavor(streets.theme ?? "light"), { lang: "en" })) {
+        if (l.type === "background") continue;
+        if (l.type === "symbol" && l.layout) for (const k of Object.keys(l.layout)) if (k.startsWith("icon-")) delete (l.layout as Record<string, unknown>)[k];
+        const id = `streets-${l.id}`;
+        map.addLayer({ ...l, id } as Parameters<MapLibre["addLayer"]>[0], first);
+        added.push(id);
+      }
+    })().catch((e) => !gone && useStore.getState().notify(`Street map: ${errorText(e)}`, "error"));
+    return () => {
+      gone = true;
+      if ((map as unknown as { _removed?: boolean })._removed) return;
+      for (const l of added) if (map.getLayer(l)) map.removeLayer(l);
+      if (map.getSource("streets")) map.removeSource("streets");
+    };
+  }, [map, streets]);
+
+  // A service that answers nothing must not leave an unexplained blank map.
+  useEffect(() => {
+    if (!map || basemap?.kind !== "raster") return;
+    let failed = 0;
+    const on = (e: unknown) => {
+      if ((e as { sourceId?: string }).sourceId === "basemap" && ++failed === 8) useStore.getState().notify(`${basemap.name} does not answer. The bundled world map is shown instead.`, "error");
+    };
+    map.on("error", on);
+    return () => void map.off("error", on);
+  }, [map, basemap]);
 
   // --- GeoJSON overlays --------------------------------------------------------------------------
   useEffect(() => {

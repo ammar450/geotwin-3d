@@ -61,7 +61,7 @@ export function GeorefDialog({ dataset, onClose }: { dataset: Dataset; onClose: 
   const [fit, setFit] = useState<Fit | null>(null);
   const { busy, note, run } = useAction();
   const base = `/projects/${project.id}`;
-  const local = dataset.kind === "pointcloud" || dataset.kind === "mesh";
+  const local = ["pointcloud", "mesh", "splat"].includes(dataset.kind);
   const bounds = dataset.meta.bounds as number[] | null | undefined;
 
   const save = (extra: Record<string, unknown>) =>

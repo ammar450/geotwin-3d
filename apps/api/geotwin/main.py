@@ -16,7 +16,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from pydantic import Field
 from sqlalchemy import text
 
-from . import __version__
+from . import __version__, basemaps
 from .ai.assistant import TOOLS as AI_TOOLS
 from .ai.assistant import ask
 from .ai.providers import configured_provider
@@ -184,5 +184,6 @@ for r, tag in (
     (assets.router, "assets"),
     (inspections.router, "inspections"),
     (analysis.router, "analysis"),
+    (basemaps.router, "basemaps"),
 ):
     app.include_router(r, prefix="/api", tags=[tag])

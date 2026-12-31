@@ -3,5 +3,9 @@
  "ahn5-delft/ahn5_37EN2_25.laz": "850efdbb08b973c2dfa617fd63d321048c3a05b58df84823b6d4d0cbdbd5a8c8",
  "bridge-ifc/Infra-Bridge.ifc": "6012bb5e0c33d9923d08fd04e561f0c2d897674a8f3066808494addcadae1276",
  "dresden-dgm1/dgm1_33410_5656.zip": "497a329bbaf7b3eb5a0f7f7a7f50c373798b4baa47b466a584689eafc2754057",
- "dresden-lod2/lod2_33410_5656.zip": "671b16eac4f53951ffe2a4a9d372ff88805a79cfaf657d605eff5ba8db208ad5"
+ "dresden-dom1/dom1_33410_5656.zip": "50b1e51aac19b5a4fc62aff22f7e596bfa1788db48f7b319b5b8d4dc1361e5e7",
+ "dresden-dop20/dop20rgb_33410_5656.zip": "7f70440acb26bce464fd6fc18b51ea23f698a56737bf216926d921c9c39b210a",
+ "dresden-lod2/lod2_33410_5656.zip": "671b16eac4f53951ffe2a4a9d372ff88805a79cfaf657d605eff5ba8db208ad5",
+ "photomesh-bunker/bunker-lo36.glb": "cf5f58e70724fcae71649fba7155acdf73505b59ce51835a44ab5a6622fc0970",
+ "splats-facade/GSPB_07_Facade2.zip": "f4b107c7bdb209471aa341388068ab0e2fc309074c07a911fb1b9438485f42ed"
 }

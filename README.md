@@ -4,9 +4,10 @@ An open-source workspace for 3D GIS and digital twins. Import point clouds, mode
 vector data, register assets, inspect them, compare surveys over time and export reports. It runs on
 your own machine and needs no paid service, GPU or internet connection after the first build.
 
-![LoD2 buildings and terrain of central Dresden](docs/screenshots/dresden.png)
+![Central Dresden with LoD2 buildings, terrain and aerial photo](docs/screenshots/dresden-presentation.jpg)
 
-*Data: © GeoSN, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), shown with elevation colours.*
+*Data: © GeoSN, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0). Map around it: © OpenStreetMap contributors. The
+buildings are untextured models with the 20 cm aerial photo laid over them, so walls repeat the roof edge.*
 
 ## Start
 
@@ -19,7 +20,7 @@ docker compose up --build
 Open <http://localhost:3080>, create an account and a project, then import a file. On Windows, use
 Docker Desktop with WSL2.
 
-To begin with a finished example, install Python 3.12 and run:
+A new organization starts with a small example of Dresden. For the larger demos, install Python 3.12 and run:
 
 ```sh
 pip install httpx pyyaml numpy laspy[lazrs] rasterio pyproj
@@ -27,13 +28,15 @@ python datasets/fetch.py get --demo dresden
 python datasets/load_demo.py dresden --email you@example.org
 ```
 
-`bridge`, `change` and `yard` are further demos. See [DATASETS.md](DATASETS.md).
+`photomesh`, `splats`, `bridge`, `change` and `yard` are further demos. See [DATASETS.md](DATASETS.md).
 
 ## What it does
 
 - **Data**: 20 formats, including LAS/LAZ, E57, IFC, CityGML, glTF, GeoTIFF and GeoPackage, with
   resumable uploads. Files without a coordinate system are never guessed: you are asked.
 - **Map**: linked 2D and 3D views, sections, timeline and before/after view.
+- **Display**: nine modes from street map to photo mesh and Gaussian splats, three quality levels,
+  a presentation view and pictures up to 3,840 pixels wide. Street maps of the demo area work offline.
 - **Assets**: your own types and fields, relations, attachments, history and bulk edits.
 - **Analysis**: 17 tools with units, parameters, limits and sources stored with each result.
 - **Change**: signed cloud distances, cloud to mesh, terrain differences, cut and fill, alignment.

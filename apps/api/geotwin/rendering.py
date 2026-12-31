@@ -9,7 +9,8 @@ from typing import Any
 import numpy as np
 from numpy.lib.format import open_memmap
 
-from .geo import tiles3d, transform
+from .geo import meshtiles, tiles3d, transform
+from .geo import splats as gs
 from .geo.crs import (
     ToGeographic,
     enu_frame,
@@ -110,14 +111,43 @@ def mesh_matrix(meta: dict, place: Placement) -> tuple[np.ndarray, float]:
 def mesh(norm: Path, out: Path, meta: dict, place: Placement, progress: Progress) -> dict:
     m, error = mesh_matrix(meta, place)
     c = corners(meta["bounds"]) - np.array(meta["origin"])
-    glb = (out / "model.glb").read_bytes()
-    tiles3d.write_model_tileset(reset_dir(out / "tiles"), glb, c.min(0), c.max(0), m)
+    tree = norm / "tree.json"
+    if tree.exists():
+        meshtiles.write_tileset(reset_dir(out / "tiles"), json.loads(tree.read_text("utf-8")), m)
+    else:  # imported before models were tiled
+        glb = (out / "model.glb").read_bytes()
+        tiles3d.write_model_tileset(reset_dir(out / "tiles"), glb, c.min(0), c.max(0), m)
     progress(1.0, "Placed the model")
     return {
         "tileset": "tiles/tileset.json",
         "bounds": place.bounds(meta["bounds"]),
         "placement_error_m": error,
     }
+
+
+def splat(norm: Path, out: Path, meta: dict, place: Placement, progress: Progress) -> dict:
+    with np.load(norm / "splats.npz") as z:
+        s = gs.Splats(**{k: z[k] for k in gs.FIELDS})
+    b = np.array(meta["bounds"])
+    origin = (b[:3] + b[3:]) / 2
+    c = corners(meta["bounds"]) - origin
+    m, error = linearise(lambda p: place.ecef(p + origin), np.zeros(3), c)
+    s.xyz = s.xyz - origin
+    info = gs.write_splats(reset_dir(out / "tiles"), s, m, progress)
+    return {
+        "tileset": "tiles/tileset.json",
+        "bounds": place.bounds(meta["bounds"]),
+        "tiles": info["tiles"],
+        "placement_error_m": error,
+    }
+
+
+def deepest_zoom(place: Placement, meta: dict) -> int:
+    """The Web Mercator level that first shows every source pixel. Deeper levels add nothing."""
+    b = place.bounds(meta["bounds"])
+    across = (b[3] - b[0]) / 360 * 2 * np.pi * 6378137  # projected metres at the equator
+    pixel = across / max(meta["width"], 1)
+    return int(np.clip(np.ceil(np.log2(156543.034 / max(pixel, 1e-6)) - 0.1), 0, 24))
 
 
 def render(
@@ -138,6 +168,8 @@ def render(
         info = pointcloud(norm, out, meta, place, progress)
     elif kind == "mesh":
         info = mesh(norm, out, meta, place, progress)
+    elif kind == "splat":
+        info = splat(norm, out, meta, place, progress)
     elif kind == "raster":
         if matrix is not None:
             raise ValueError("Rasters cannot be moved with a 3D transform. Re-export them instead.")
@@ -149,6 +181,7 @@ def render(
             with rasterio.open(norm / "raster.tif", "r+", IGNORE_COG_LAYOUT_BREAK="YES") as s:
                 s.crs = crs_wkt
         info = {"bounds": place.bounds(meta["bounds"]), "xyz_tiles": True}
+        info["max_zoom"] = deepest_zoom(place, meta)
     elif kind == "tiles3d":
         info = {"tileset": meta["tileset"], "bounds": meta["bounds"]}
     else:
