@@ -25,8 +25,10 @@ Updated 2026-12-31.
 
 - Laying a photo over buildings more than doubles the first load (6 s to 16 s for 1,523 buildings). The
   time is spent in Cesium, not on the server.
-- A browser tab crashed twice under "Ultra" on a laptop with 2 GB of free memory. It has not happened
-  since contact shading and multisampling switch off by themselves, but the cause was not proven.
+- A browser tab crashed at least seven times during automated runs in Playwright's Chromium: under "Ultra" and
+  "Balanced", just after opening a second project, and while photographing the splat project frame by frame.
+  The cause is not known. It did not come back in 23 project changes, in 50 s of continuous splat motion
+  (Chromium and Chrome), or in 40 splat frames photographed in Chrome.
 - Splats reach only about 10 fps on integrated graphics.
 
 ## Not verified
