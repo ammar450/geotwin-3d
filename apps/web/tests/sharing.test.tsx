@@ -1,15 +1,16 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import OpenLink from "@/app/link/page";
-import { ProjectContext } from "@/lib/queries";
+import { ProjectContext, useDatasets } from "@/lib/queries";
 import { useStore } from "@/lib/store";
 import type { Project } from "@/lib/types";
 import { record } from "@/map/record";
 import { AccessKeys } from "@/panels/AccessKeys";
+import { useJobWatcher } from "@/panels/JobsPanel";
 import { OverviewPanel } from "@/panels/OverviewPanel";
 import { MembersDialog } from "@/panels/SettingsDialog";
 import { VideoButton } from "@/panels/ViewPanel";
@@ -112,6 +113,25 @@ describe("opening a link", () => {
     location.hash = "#old";
     show(<OpenLink />, { "POST auth/link": [404, { detail: "This link is not valid any more. Ask for a new one" }] });
     expect(await screen.findByText(/not valid any more/)).toBeVisible();
+  });
+});
+
+describe("jobs", () => {
+  it("notices a job that ended before it was seen running", async () => {
+    const Watch = () => (useJobWatcher(), useDatasets(), null);
+    const routes: Record<string, Answer> = { "GET projects/p1/jobs": [200, [{ id: "old", kind: "import", status: "failed" }]] };
+    let client!: QueryClient;
+    const Grab = () => ((client = useQueryClient()), null);
+    show(<><Grab /><Watch /></>, routes);
+    const reads = () => calls.filter((c) => c.key === "GET projects/p1/datasets").length;
+    await waitFor(() => expect(calls.some((c) => c.key === "GET projects/p1/jobs")).toBe(true));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(reads()).toBe(1);
+    expect(useStore.getState().notice).toBeNull(); // old failures are not reported again
+    routes["GET projects/p1/jobs"] = [200, [{ id: "new", kind: "import", status: "failed", error: "Damaged" }, { id: "old", kind: "import", status: "failed" }]];
+    await client.invalidateQueries({ queryKey: ["p", "p1", "jobs"] });
+    await waitFor(() => expect(reads()).toBe(2));
+    expect(JSON.stringify(useStore.getState().notice)).toContain("Damaged");
   });
 });
 

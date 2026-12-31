@@ -12,12 +12,15 @@ import { can, type Job } from "@/lib/types";
 export function useJobWatcher() {
   const jobs = useJobs().data;
   const refresh = useRefresh();
-  const active = useRef(new Set<string>());
+  // Jobs whose end is known. A short job can end before it was ever seen running.
+  const settled = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!jobs) return;
-    const now = new Set(jobs.filter((j) => j.status === "queued" || j.status === "running").map((j) => j.id));
-    const ended = jobs.filter((j) => active.current.has(j.id) && !now.has(j.id));
-    active.current = now;
+    const over = jobs.filter((j) => j.status !== "queued" && j.status !== "running");
+    const before = settled.current;
+    settled.current = new Set(over.map((j) => j.id));
+    if (!before) return;
+    const ended = over.filter((j) => !before.has(j.id));
     if (!ended.length) return;
     void refresh("datasets", "layers", "results", "assets.geojson", "features");
     for (const j of ended) if (j.status === "failed") useStore.getState().notify(`${title(j.kind)} failed: ${j.error ?? "unknown error"}`, "error");

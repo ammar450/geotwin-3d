@@ -30,7 +30,15 @@ export function useRefresh() {
 }
 
 export const useMapConfig = () => useP<MapConfig>("basemaps");
-export const useDatasets = () => useP<Dataset[]>("datasets");
+export function useDatasets() {
+  const { id } = useProject();
+  return useQuery({
+    queryKey: ["p", id, "datasets", "datasets"],
+    queryFn: ({ signal }) => api<Dataset[]>(`/projects/${id}/datasets`, { signal }),
+    // The list and the jobs are read separately, so the end of an import could be missed in between.
+    refetchInterval: (q) => (q.state.data?.some((d) => d.status === "pending" || d.status === "processing") ? 5000 : false),
+  });
+}
 export const useLayers = () => useP<Layer[]>("layers");
 export const useSurveys = () => useP<Survey[]>("surveys");
 export const useTypes = () => useP<AssetType[]>("asset-types");

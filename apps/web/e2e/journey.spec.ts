@@ -90,20 +90,18 @@ test("shows the same place in 2D and 3D", async () => {
   await expect(page.getByTestId("view-2d")).toBeVisible();
   await page.waitForFunction(() => "__geotwin2d" in window);
   await page.keyboard.press("f");
-  await page.waitForTimeout(2000);
-  const [lon, lat] = await page.evaluate(() => {
-    const c = (window as unknown as { __geotwin2d: { getCenter(): { lng: number; lat: number } } }).__geotwin2d.getCenter();
-    return [c.lng, c.lat];
-  });
   const b = await page.evaluate(async () => {
     const id = location.pathname.split("/").pop();
     const d = await (await fetch(`/api/projects/${id}/datasets`)).json();
     return d[0].render.bounds as number[];
   });
-  expect(lon).toBeGreaterThan(b[0]!);
-  expect(lon).toBeLessThan(b[3]!);
-  expect(lat).toBeGreaterThan(b[1]!);
-  expect(lat).toBeLessThan(b[4]!);
+  // The camera takes a moment to arrive, longer on a busy computer.
+  const inside = () =>
+    page.evaluate((b) => {
+      const c = (window as unknown as { __geotwin2d: { getCenter(): { lng: number; lat: number } } }).__geotwin2d.getCenter();
+      return c.lng > b[0]! && c.lng < b[3]! && c.lat > b[1]! && c.lat < b[4]!;
+    }, b);
+  await expect.poll(inside).toBe(true);
   await shot("split-view");
   await page.keyboard.press("2");
 });

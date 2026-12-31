@@ -30,7 +30,7 @@ On 2026-12-31, Windows 11 with Docker Desktop:
 | Suite | Result |
 |---|---|
 | Backend | 149 passed. Coverage was last measured on 2026-12-30: 86 % |
-| Web unit and component tests, including accessibility rules | 64 passed |
+| Web unit and component tests, including accessibility rules | 65 passed |
 | Browser tests against the containers: 13 journey, 7 rendering, 4 sharing | 24 passed |
 | Linting, formatting, types | no problems |
 | Backup restored into an empty deployment (2026-12-30) | all tables and files identical |
