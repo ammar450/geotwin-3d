@@ -23,6 +23,17 @@ def vector_source(src: Path, norm: Path) -> Path:
     return norm / json.loads(named.read_text())["path"] if named.exists() else src
 
 
+def _main_kml(files: list[Path], root: Path) -> Path:
+    """doc.kml by convention, otherwise the only or first KML at the top."""
+    found = sorted(
+        (p for p in files if p.suffix.lower() == ".kml"),
+        key=lambda p: (len(p.relative_to(root).parts), p.name.lower() != "doc.kml", p.name),
+    )
+    if not found:
+        raise ImportFailed("The KMZ archive holds no KML file")
+    return found[0]
+
+
 def _prepare(ctx: Ctx, suffix: str) -> Path:
     if suffix == ".shp":
         files = extract_zip(ctx.src, ctx.norm / "bundle")
@@ -30,6 +41,9 @@ def _prepare(ctx: Ctx, suffix: str) -> Path:
         if len(shp) != 1:
             raise ImportFailed(f"The archive must hold exactly one shapefile, found {len(shp)}")
         path = shp[0]
+    elif suffix == ".kmz":
+        root = ctx.norm / "bundle"
+        path = _main_kml(extract_zip(ctx.src, root), root)
     else:
         # GDAL picks its driver partly by extension, and raw files are stored without one.
         path = ctx.norm / f"source{suffix}"
@@ -40,10 +54,10 @@ def _prepare(ctx: Ctx, suffix: str) -> Path:
     return path
 
 
-def _ogr(ctx: Ctx, suffix: str) -> Outcome:
+def _ogr(ctx: Ctx, suffix: str, prepared: bool = False) -> Outcome:
     import pyogrio
 
-    path = _prepare(ctx, suffix)
+    path = vector_source(ctx.src, ctx.norm) if prepared else _prepare(ctx, suffix)
     try:
         layers = [str(r[0]) for r in pyogrio.list_layers(path)]
         layer = ctx.options.get("layer") or (layers[0] if layers else None)
@@ -97,11 +111,23 @@ def gpkg(ctx: Ctx) -> Outcome:
     return _ogr(ctx, ".gpkg")
 
 
+def _no_entities(path: Path) -> None:
+    if b"<!ENTITY" in path.read_bytes()[:65536]:
+        raise ImportFailed("KML files with entity declarations are refused")
+
+
 @register("kml", "KML", "vector", (".kml",))
 def kml(ctx: Ctx) -> Outcome:
-    if b"<!ENTITY" in ctx.src.read_bytes()[:65536]:
-        raise ImportFailed("KML files with entity declarations are refused")
+    _no_entities(ctx.src)
     return _ogr(ctx, ".kml")
+
+
+@register("kmz", "KMZ", "vector", (".kmz",), "Places, lines and areas. Pictures are not shown")
+def kmz(ctx: Ctx) -> Outcome:
+    _no_entities(_prepare(ctx, ".kmz"))
+    out = _ogr(ctx, ".kmz", prepared=True)
+    out.warnings.append("Pictures and 3D models inside the KMZ are not imported")
+    return out
 
 
 LON, LAT = ("lon", "longitude", "long", "lng"), ("lat", "latitude")

@@ -23,7 +23,7 @@ from .ai.providers import configured_provider
 from .config import get_settings
 from .db import SessionLocal
 from .logs import configure_logging
-from .routers import accounts, analysis, assets, datasets, inspections
+from .routers import accounts, analysis, assets, datasets, inspections, ogc
 from .routers.accounts import Body
 from .security import Db, Viewer, client_ip, limiter
 from .storage import root
@@ -106,12 +106,14 @@ async def value_error(_: Request, e: ValueError) -> JSONResponse:
 
 
 @app.exception_handler(RequestValidationError)
-async def invalid(_: Request, e: RequestValidationError) -> JSONResponse:
+async def invalid(request: Request, e: RequestValidationError) -> JSONResponse:
     parts = []
     for x in e.errors():
         where = ".".join(str(p) for p in x["loc"][1:])
         parts.append(f"{where}: {x['msg'].removeprefix('Value error, ')}" if where else x["msg"])
-    return JSONResponse({"detail": "; ".join(parts[:10])}, 422)
+    # OGC API Features asks for 400 where the rest of this API answers 422.
+    code = 400 if request.url.path.startswith("/api/ogc/") else 422
+    return JSONResponse({"detail": "; ".join(parts[:10])}, code)
 
 
 @app.get("/api/health/live", tags=["health"])
@@ -185,5 +187,7 @@ for r, tag in (
     (inspections.router, "inspections"),
     (analysis.router, "analysis"),
     (basemaps.router, "basemaps"),
+    (ogc.keys, "OGC API Features"),
+    (ogc.router, "OGC API Features"),
 ):
     app.include_router(r, prefix="/api", tags=[tag])

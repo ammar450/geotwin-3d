@@ -20,15 +20,18 @@ To run backend parts at the same time, give each its own database suffix, for ex
 `rendering.spec.ts` cuts off the internet and checks drawing offline, ground heights, mode changes, failing
 and silent map services, damaged tiles and the saved picture.
 
+`sharing.spec.ts` follows the OGC links as a GIS program does, records a video and plays it, and opens an
+invitation in a second browser.
+
 ## Last results
 
 On 2026-12-31, Windows 11 with Docker Desktop:
 
 | Suite | Result |
 |---|---|
-| Backend | 141 passed. Coverage was last measured on 2026-12-30: 86 % |
-| Web unit and component tests, including accessibility rules | 55 passed |
-| Browser tests against the containers: 13 journey, 7 rendering | 20 passed |
+| Backend | 149 passed. Coverage was last measured on 2026-12-30: 86 % |
+| Web unit and component tests, including accessibility rules | 64 passed |
+| Browser tests against the containers: 13 journey, 7 rendering, 4 sharing | 24 passed |
 | Linting, formatting, types | no problems |
 | Backup restored into an empty deployment (2026-12-30) | all tables and files identical |
 

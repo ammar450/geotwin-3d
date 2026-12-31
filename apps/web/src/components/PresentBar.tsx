@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect } from "react";
 import { useStore } from "@/lib/store";
-import { PictureButton, present, VizSelect } from "@/panels/ViewPanel";
+import { PictureButton, present, VideoButton, VizSelect } from "@/panels/ViewPanel";
 import { Button, IconButton } from "./ui";
 
 /** The only controls of the presentation view. */
@@ -21,6 +21,7 @@ export function PresentBar() {
         Fly around
       </Button>
       <PictureButton />
+      <VideoButton />
       <IconButton label="Leave presentation view" onClick={() => present(false)}>
         <X size={16} />
       </IconButton>

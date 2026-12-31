@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Boxes, ClipboardCheck, Eye, Layers, ListTodo, Ruler, X } from "lucide-react";
+import { Bot, Boxes, ClipboardCheck, Eye, Gauge, Layers, ListTodo, Ruler, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { InspectPanel } from "@/panels/InspectPanel";
 import { JobsPanel, useJobWatcher } from "@/panels/JobsPanel";
 import { LayersPanel } from "@/panels/LayersPanel";
 import { GeorefDialog } from "@/panels/GeorefDialog";
+import { OverviewPanel } from "@/panels/OverviewPanel";
 import { present, ViewPanel } from "@/panels/ViewPanel";
 import { UploadDialog } from "@/panels/UploadDialog";
 import { ClipBar, DrawBar, StatusBar, Swipe, TimeBar, TopBar } from "./Bars";
@@ -27,6 +28,7 @@ const CesiumView = dynamic(() => import("@/map/CesiumView"), { ssr: false });
 const MapView = dynamic(() => import("@/map/MapView"), { ssr: false });
 
 const PANELS: [Panel, string, typeof Layers][] = [
+  ["overview", "Overview", Gauge],
   ["layers", "Layers", Layers],
   ["view", "View", Eye],
   ["assets", "Assets", Boxes],
@@ -201,6 +203,7 @@ function Desk() {
         </nav>
         {open && !presenting && (
           <div className="w-80 shrink-0 overflow-y-auto border-r border-line bg-white max-md:absolute max-md:inset-y-0 max-md:left-16 max-md:z-20">
+            {panel === "overview" && <OverviewPanel />}
             {panel === "layers" && <LayersPanel onUpload={() => setUpload(true)} />}
             {panel === "view" && <ViewPanel />}
             {panel === "assets" && <AssetsPanel />}

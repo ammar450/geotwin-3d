@@ -4,5 +4,6 @@ public/cesium
 test-results
 playwright-report
 e2e
+playwright.config.ts
 *.tsbuildinfo
 .env*

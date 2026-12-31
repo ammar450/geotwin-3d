@@ -4,11 +4,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Check, Dialog, Field, Input, Note, Section, Select, TextArea, useAction } from "@/components/ui";
-import { api, errorText } from "@/lib/api";
+import { api, ApiError, errorText } from "@/lib/api";
 import { moment, title } from "@/lib/format";
 import { useP, useProject } from "@/lib/queries";
+import { useStore } from "@/lib/store";
 import { can, type Person, type Project, ROLES } from "@/lib/types";
 import { CrsInput } from "./GeorefDialog";
+import { AccessKeys, CopyText } from "./AccessKeys";
 import { ConfirmButton } from "./LayersPanel";
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
@@ -74,6 +76,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           </div>
         )}
       </form>
+      <AccessKeys />
       {admin && (
         <details className="mt-4 text-sm">
           <summary className="cursor-pointer font-medium">Latest changes</summary>
@@ -94,7 +97,8 @@ export function MembersDialog({ org, onClose }: { org: string; onClose: () => vo
   const client = useQueryClient();
   const url = `/orgs/${org}/members`;
   const list = useQuery({ queryKey: ["members", org], queryFn: () => api<Person[]>(url) });
-  const [f, setF] = useState({ email: "", name: "", role: "inspector", password: "" });
+  const [f, setF] = useState({ email: "", name: "", role: "inspector" });
+  const [link, setLink] = useState<{ text: string; url: string } | null>(null);
   const { busy, note, run } = useAction();
   const reload = () => client.invalidateQueries({ queryKey: ["members", org] });
   return (
@@ -126,7 +130,20 @@ export function MembersDialog({ org, onClose }: { org: string; onClose: () => vo
                   ))}
                 </Select>
               </td>
-              <td className="pl-3 text-right">
+              <td className="whitespace-nowrap pl-3 text-right">
+                <Button
+                  variant="quiet"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      setLink(null);
+                      const { token } = await api<{ token: string }>(`${url}/${m.id}/password-link`, { method: "POST" });
+                      setLink({ text: `Send this link to ${m.name} to choose a new password. It works once, for 24 hours.`, url: `${location.origin}/link#${token}` });
+                    })
+                  }
+                >
+                  New password
+                </Button>
                 <ConfirmButton
                   label="Remove"
                   question="Remove this member?"
@@ -142,16 +159,31 @@ export function MembersDialog({ org, onClose }: { org: string; onClose: () => vo
           ))}
         </tbody>
       </table>
+      {link && (
+        <div role="status" className="my-3 space-y-2 rounded-md border border-line p-3">
+          <p className="text-sm">{link.text} Send it only to this person: whoever opens it first can use it.</p>
+          <CopyText label="Link" value={link.url} />
+        </div>
+      )}
       <Section title="Add a member">
         <form
           className="grid grid-cols-2 items-end gap-3"
           onSubmit={(e) => {
             e.preventDefault();
             void run(async () => {
-              await api(url, { json: { ...f, password: f.password || null } });
-              setF({ email: "", name: "", role: "inspector", password: "" });
-              await reload();
-            }, "Member added");
+              setLink(null);
+              try {
+                const { token } = await api<{ token: string }>(`/orgs/${org}/invitations`, { json: f });
+                setLink({ text: `Send this link to ${f.name}. It works once, for 7 days.`, url: `${location.origin}/link#${token}` });
+              } catch (e) {
+                // Whoever has an account already needs no invitation.
+                if (!(e instanceof ApiError && e.status === 409)) throw e;
+                await api(url, { json: f });
+                useStore.getState().notify("Member added");
+                await reload();
+              }
+              setF({ email: "", name: "", role: "inspector" });
+            });
           }}
         >
           <Field label="Name">
@@ -169,14 +201,47 @@ export function MembersDialog({ org, onClose }: { org: string; onClose: () => vo
               ))}
             </Select>
           </Field>
-          <Field label="Initial password" hint="Leave empty if the person already has an account.">
-            <Input type="password" minLength={10} autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-          </Field>
           <Button type="submit" variant="primary" disabled={busy}>
             Add member
           </Button>
         </form>
       </Section>
+    </Dialog>
+  );
+}
+
+export function PasswordDialog({ onClose }: { onClose: () => void }) {
+  const [f, setF] = useState({ current: "", password: "" });
+  const [done, setDone] = useState(false);
+  const { busy, note, run } = useAction();
+  if (done)
+    return (
+      <Dialog title="Change password" open onClose={onClose}>
+        <Note>Your password is changed. All other devices are signed out.</Note>
+      </Dialog>
+    );
+  return (
+    <Dialog title="Change password" open onClose={onClose}>
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(() => api("/auth/password", { json: f })).then((ok) => ok && setDone(true));
+        }}
+      >
+        <Field label="Current password">
+          <Input required type="password" autoComplete="current-password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} />
+        </Field>
+        <Field label="New password" hint="At least 10 characters.">
+          <Input required type="password" minLength={10} autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+        </Field>
+        {note}
+        <div className="flex justify-end">
+          <Button type="submit" variant="primary" disabled={busy}>
+            Save password
+          </Button>
+        </div>
+      </form>
     </Dialog>
   );
 }

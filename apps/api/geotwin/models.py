@@ -78,6 +78,34 @@ class AuthSession(Base):
     expires_at: Mapped[datetime]
 
 
+class AccessKey(Base):
+    """Lets a GIS program read one project in the name of a person. Only the hash is kept."""
+
+    __tablename__ = "access_key"
+    project_id: Mapped[uuid.UUID] = fk("project.id")
+    user_id: Mapped[uuid.UUID] = fk("app_user.id")
+    name: Mapped[str] = mapped_column(String(100))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime]
+    last_used_at: Mapped[datetime | None]
+
+
+class AccountLink(Base):
+    """A link that works once: to join an organisation (email, role) or to set a new password."""
+
+    __tablename__ = "account_link"
+    __table_args__ = (CheckConstraint(one_of("role", ROLES), name="role"),)
+    org_id: Mapped[uuid.UUID] = fk("organization.id")
+    created_by: Mapped[uuid.UUID] = fk("app_user.id")
+    # Set for a new password, empty for an invitation.
+    user_id: Mapped[uuid.UUID | None] = fk("app_user.id")
+    email: Mapped[str] = mapped_column(String(320))
+    name: Mapped[str] = mapped_column(String(200))
+    role: Mapped[str | None] = mapped_column(String(20))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime]
+
+
 class Membership(Base):
     __tablename__ = "membership"
     __table_args__ = (

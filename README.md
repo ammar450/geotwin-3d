@@ -51,15 +51,17 @@ python datasets/load_demo.py dresden --email you@example.org
 
 ## What it does
 
-- **Data**: 20 formats, including LAS/LAZ, E57, IFC, CityGML, glTF, GeoTIFF and GeoPackage, with
+- **Data**: 21 formats, including LAS/LAZ, E57, IFC, CityGML, glTF, GeoTIFF, GeoPackage and KMZ, with
   resumable uploads. Files without a coordinate system are never guessed: you are asked.
 - **Map**: linked 2D and 3D views, sections, timeline and before/after view.
 - **Display**: nine modes from street map to photo mesh and Gaussian splats, three quality levels,
-  a presentation view and pictures up to 3,840 pixels wide. Street maps of the demo area work offline.
+  a presentation view, video recording and pictures up to 3,840 pixels wide. Street maps of the demo area work offline.
 - **Assets**: your own types and fields, relations, attachments, history and bulk edits.
 - **Analysis**: 17 tools with units, parameters, limits and sources stored with each result.
 - **Change**: signed cloud distances, cloud to mesh, terrain differences, cut and fill, alignment.
 - **Inspection**: templates, defects in 3D, tasks, verification and PDF reports.
+- **Overview**: condition, open defects and overdue work of a project at a glance.
+- **Connections**: read-only OGC API Features with access keys, for QGIS, ArcGIS and scripts.
 - **Assistant**: answers fixed kinds of questions from your records, with references.
 
 [docs/FEATURES.md](docs/FEATURES.md) lists what is tested, partial or missing.

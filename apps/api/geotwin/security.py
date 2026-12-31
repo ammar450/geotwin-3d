@@ -38,19 +38,23 @@ def verify_password(stored: str | None, password: str) -> bool:
         return False
 
 
-def _digest(token: str) -> str:
+def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def new_token() -> str:
+    return secrets.token_urlsafe(32)
 
 
 def start_session(db: Session, user: User) -> str:
     """Only the hash is stored: a leaked database does not leak usable sessions."""
-    token = secrets.token_urlsafe(32)
+    token = new_token()
     now = datetime.now(UTC)
     db.execute(delete(AuthSession).where(AuthSession.expires_at < now))
     db.add(
         AuthSession(
             user_id=user.id,
-            token_hash=_digest(token),
+            token_hash=digest(token),
             expires_at=now + timedelta(hours=get_settings().session_hours),
         )
     )
@@ -59,7 +63,7 @@ def start_session(db: Session, user: User) -> str:
 
 def end_session(db: Session, token: str | None) -> None:
     if token:
-        db.execute(delete(AuthSession).where(AuthSession.token_hash == _digest(token)))
+        db.execute(delete(AuthSession).where(AuthSession.token_hash == digest(token)))
 
 
 def current_user(request: Request, db: Db) -> User:
@@ -70,7 +74,7 @@ def current_user(request: Request, db: Db) -> User:
             select(User)
             .join(AuthSession, AuthSession.user_id == User.id)
             .where(
-                AuthSession.token_hash == _digest(token),
+                AuthSession.token_hash == digest(token),
                 AuthSession.expires_at > datetime.now(UTC),
                 User.is_active,
             )

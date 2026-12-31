@@ -94,3 +94,10 @@ erDiagram
     hosts, which also form the Content Security Policy. A server-side proxy would open an SSRF path.
 13. **One height reference per project, no silent geoid shift.** Shifting only the display would make
     drawn and measured heights differ.
+14. **Access keys belong to a person and a project.** They read the OGC service only and use the
+    person's current role, so they end with the membership. Only a hash is stored.
+15. **No heights in OGC coordinates.** The standard's 3D system means ellipsoidal heights. Ours refer
+    to the project's vertical datum, so points carry `height_m` as an attribute instead.
+16. **Links instead of e-mail for invitations and new passwords.** They work once and keep the secret
+    behind `#`, so it reaches no server log. An administrator cannot make a password link for somebody
+    who also belongs to another organization, because that would open the other one too.

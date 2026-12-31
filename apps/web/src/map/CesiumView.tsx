@@ -739,6 +739,39 @@ function readView(C: Cesium, w: CesiumModule.CesiumWidget, height: number): View
   };
 }
 
+/** Records the 3D view until `stop` is called. */
+export async function startVideo(credits: string[]): Promise<() => Promise<Blob>> {
+  const now = live.scene;
+  if (!now) throw new Error("The 3D view is not open");
+  const { record, videoType } = await import("./record");
+  const type = videoType();
+  if (!type) throw new Error("this browser cannot record video");
+  const { scene } = now.widget;
+  let r: ReturnType<typeof record> | null = null;
+  // The browser empties the canvas after each frame, so it is copied while it is still full.
+  const off = scene.postRender.addEventListener(() => {
+    r ??= record(scene.canvas, credits, type);
+    r.frame();
+  });
+  // A still view is drawn too. Otherwise the video would skip the time in which nothing moves.
+  let next = 0;
+  const draw = () => {
+    if (now.widget.isDestroyed()) return;
+    scene.requestRender();
+    next = requestAnimationFrame(draw);
+  };
+  draw();
+  return async () => {
+    try {
+      if (!r) throw new Error("nothing was drawn");
+      return await r.stop();
+    } finally {
+      cancelAnimationFrame(next);
+      off();
+    }
+  };
+}
+
 /** A picture with `scale` times the pixels of the view, including the credits its data require. */
 export async function takePicture(scale: number, credits: string[]): Promise<Blob> {
   const now = live.scene;

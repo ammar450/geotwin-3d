@@ -19,4 +19,4 @@ COPY migrations ./migrations
 COPY geotwin ./geotwin
 USER geotwin
 EXPOSE 8000
-CMD ["uvicorn", "geotwin.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log"]
+CMD ["uvicorn", "geotwin.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log", "--timeout-worker-healthcheck", "60"]

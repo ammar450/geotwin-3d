@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button, Dialog, Empty, Field, Input, Note, Select, TextArea, useAction } from "@/components/ui";
-import { MembersDialog } from "@/panels/SettingsDialog";
+import { MembersDialog, PasswordDialog } from "@/panels/SettingsDialog";
 import { CrsInput } from "@/panels/GeorefDialog";
 import { api, ApiError, errorText } from "@/lib/api";
 import { title } from "@/lib/format";
@@ -18,6 +18,7 @@ export default function Projects() {
   const client = useQueryClient();
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api<Project[]>("/projects"), enabled: me.isSuccess });
   const [creating, setCreating] = useState(false);
+  const [password, setPassword] = useState(false);
   const [org, setOrg] = useState<string | null>(null);
   const signedOut = me.error instanceof ApiError && me.error.status === 401;
   useEffect(() => {
@@ -32,6 +33,9 @@ export default function Projects() {
         <h1 className="text-xl font-semibold">Projects</h1>
         <div className="flex items-center gap-2">
           {me.data && <span className="text-sm text-soft">{me.data.name}</span>}
+          <Button variant="quiet" onClick={() => setPassword(true)}>
+            Change password
+          </Button>
           <Button
             onClick={async () => {
               await api("/auth/logout", { method: "POST" }).catch(() => null);
@@ -91,6 +95,7 @@ export default function Projects() {
           ))}
         </section>
       )}
+      {password && <PasswordDialog onClose={() => setPassword(false)} />}
       {org && <MembersDialog org={org} onClose={() => setOrg(null)} />}
       {creating && me.data && <NewProject orgs={orgs.filter((o) => can(o.role, "editor"))} onClose={() => setCreating(false)} />}
     </main>

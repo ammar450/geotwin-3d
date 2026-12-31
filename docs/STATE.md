@@ -15,10 +15,11 @@ Updated 2026-12-31.
 | 9 GeoAI | assistant done. Vision models not started: no verified model, licence or test data |
 | 10 Performance, security, documentation | done for one server |
 | 11 High-resolution rendering: base maps, orthophoto, terrain mesh, photo mesh, splats, modes, quality | done, see limits in FEATURES.md |
+| 12 Sharing: OGC API Features, access keys, account links, overview, video, KMZ | done, see limits in FEATURES.md |
 
 ## Next steps
 
-1. Push to GitHub and watch the first CI run. The workflow has never run on GitHub.
+1. Try the OGC connection in QGIS and ArcGIS themselves.
 2. Continue with [ROADMAP.md](../ROADMAP.md).
 
 ## Open points in rendering

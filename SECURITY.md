@@ -9,6 +9,7 @@ Please report problems privately through GitHub's "Report a vulnerability". Do n
 | Access to other tenants | Every route checks project and role. Strangers get 404 | Every project route is called as a stranger and as a guest |
 | Stolen or forged sessions | Random token, stored as hash, HttpOnly and SameSite cookie, custom header on writes | yes |
 | Password guessing | Argon2, equal answers, limits in API and gateway | yes |
+| Stolen access keys and account links | Stored as hashes. Keys read one project, expire and can be deleted. Links work once, are checked again when opened and never reach another organization | yes |
 | Harmful files | Format check, size limits, archive entry and expansion limits, safe names | yes |
 | Attacks through parsers | Worker runs as user 10001, read-only system, no capabilities, memory limit, no internet | checked in the running container |
 | SQL injection | Bound parameters only. Attribute filters use a fixed set of operators | yes |

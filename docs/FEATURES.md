@@ -4,11 +4,11 @@
 
 | Area | Status | Notes |
 |---|---|---|
-| Accounts, organizations, roles, restricted projects | Tested | No e-mail: no password reset or invitations by mail |
+| Accounts, organizations, roles, restricted projects | Tested | No e-mail is sent: an administrator hands over invitation and new-password links |
 | Resumable upload, checksum, duplicate check, cancel, retry | Tested | |
 | LAS, LAZ, COPC, PLY, E57 | Tested | COPC is read fully and tiled again |
 | glTF, GLB, OBJ, PLY mesh, IFC, CityGML | Tested | CityGML and IFC without appearance textures |
-| GeoJSON, Shapefile, GeoPackage, KML, CSV | Tested | KMZ is rejected: unzip it first |
+| GeoJSON, Shapefile, GeoPackage, KML, KMZ, CSV | Tested | Pictures and models inside a KMZ are not imported |
 | GeoTIFF and COG | Tested | |
 | 3D Tiles import | Partial | Shown as they are. No analysis |
 | Geotagged photos | Partial | Shown as points with preview. No photogrammetry |
@@ -17,7 +17,7 @@
 | Base maps: offline PMTiles, OpenStreetMap, Sentinel-2, own XYZ, TMS, WMS, WMTS | Tested | WMTS as a tile address. Only hosts the operator allows. The offline street map has no labels in 3D |
 | Orthophotos at source resolution | Tested | Sent as JPEG 92 for display. The stored file keeps every pixel |
 | Aerial photo laid over untextured models | Partial | Seen from above only: walls repeat the roof edge. Slows the first view |
-| Nine display modes, three quality levels, presentation view, picture export | Tested | No video export |
+| Nine display modes, three quality levels, presentation view, picture and video export | Tested | Video runs at the speed the computer draws, up to 2 minutes, at most 1920×1080. Off with Google tiles and Cesium ion imagery |
 | Cesium ion satellite imagery | Partial | Off by default, 3D only. Checked by hand with a real token on 2026-12-31 |
 | Google Photorealistic 3D | Partial | Off by default. Written from the documentation, **never tried with a real key** |
 | Coordinate systems, control points, height correction | Tested | Geoid grids are not bundled |
@@ -35,7 +35,9 @@
 | Assistant with a language model | Partial | Adapter tested with a local fake server, not with a real model |
 | Image segmentation, object detection, cloud classification | Planned | No model is included |
 | Predictive maintenance | Planned | Needs real failure history |
-| S3 storage, OGC API Features, OpenTelemetry traces | Planned | Logs are JSON, metrics are in Prometheus format |
+| Project overview: condition, open defects, overdue work | Tested | Current state only, no history |
+| OGC API Features for QGIS, ArcGIS and scripts, with access keys | Tested | Read-only, WGS 84 only. Heights are an attribute, not a coordinate. Tested over HTTP, not yet in QGIS or ArcGIS itself |
+| S3 storage, OpenTelemetry traces | Planned | Logs are JSON, metrics are in Prometheus format |
 | GPU processing, OpenDroneMap, COLMAP, CloudCompare | Planned | Import their output files |
 
 ## Known limits

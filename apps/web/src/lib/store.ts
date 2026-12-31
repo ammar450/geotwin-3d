@@ -11,7 +11,7 @@ export type Selection =
   | { type: "component"; dataset: string; id: string }
   | { type: "feature"; dataset: string; id: string }
   | { type: "defect"; id: string };
-export type Panel = "view" | "layers" | "assets" | "inspect" | "analysis" | "jobs" | "assistant";
+export type Panel = "overview" | "view" | "layers" | "assets" | "inspect" | "analysis" | "jobs" | "assistant";
 
 export interface Drawing {
   kind: DrawKind;

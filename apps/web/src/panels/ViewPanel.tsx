@@ -1,13 +1,14 @@
 "use client";
 
-import { Camera, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Camera, Trash2, Video } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Check, Field, IconButton, Input, Note, Section, Select, useAction } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { useDatasets, useMapConfig, useProject, useRefresh } from "@/lib/queries";
 import { available, type Basemap, type MapConfig, type Quality, VIZ, type VizMode, vizOf } from "@/lib/render";
 import { useStore } from "@/lib/store";
 import { can, type Dataset } from "@/lib/types";
+import { LONGEST } from "@/map/record";
 
 const GROUPS: [Basemap["group"], string][] = [
   ["street", "Street maps"],
@@ -74,23 +75,37 @@ export function BasemapSelect({ className }: { className?: string }) {
 
 export const creditsOf = (shown: Dataset[], basemap: Basemap | null | undefined) => [...new Set([...shown.map((d) => d.attribution), basemap?.attribution ?? ""].filter(Boolean))];
 
-export function PictureButton({ label = "Save picture" }: { label?: string }) {
-  const project = useProject();
+/** Credits of what the 3D view shows now. */
+function useCredits() {
   const datasets = useDatasets().data ?? [];
   const config = useMapConfig().data;
+  return () => {
+    const base = config?.basemaps.find((b) => b.id === useStore.getState().basemap) ?? config?.basemaps.find((b) => b.kind === "pmtiles");
+    return creditsOf(
+      datasets.filter((d) => d.status === "ready"),
+      base,
+    );
+  };
+}
+
+function download(blob: Blob, name: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${name.replace(/[^\w-]+/g, "-")}.${blob.type.split("/")[1]}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+
+export function PictureButton({ label = "Save picture" }: { label?: string }) {
+  const project = useProject();
+  const credits = useCredits();
   const { mode, google } = useStore();
   const [busy, setBusy] = useState(false);
   const save = async (scale: number) => {
     setBusy(true);
     try {
       const { takePicture } = await import("@/map/CesiumView");
-      const base = config?.basemaps.find((b) => b.id === useStore.getState().basemap) ?? config?.basemaps.find((b) => b.kind === "pmtiles");
-      const blob = await takePicture(scale, creditsOf(datasets.filter((d) => d.status === "ready"), base));
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `${project.name.replace(/[^\w-]+/g, "-")}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      download(await takePicture(scale, credits()), project.name);
     } catch (e) {
       useStore.getState().notify(`The picture could not be saved: ${errorText(e)}`, "error");
     }
@@ -99,6 +114,62 @@ export function PictureButton({ label = "Save picture" }: { label?: string }) {
   return (
     <Button disabled={busy || mode === "2d" || google} title={google ? "Google's terms do not allow saving its view" : mode === "2d" ? "Open the 3D view first" : undefined} onClick={() => void save(3)}>
       <Camera size={14} /> {busy ? "Saving…" : label}
+    </Button>
+  );
+}
+
+/** Records what the 3D view shows, at the speed this computer draws it. Leaving the page or view ends it. */
+export function VideoButton() {
+  const project = useProject();
+  const credits = useCredits();
+  const google = useStore((s) => s.google);
+  // Cesium ion's imagery changes its credits with the place, so they cannot be written into the video.
+  const ion = useStore((s) => s.basemap === "ion");
+  const [seconds, setSeconds] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const running = useRef<(() => Promise<Blob>) | null>(null);
+  const failed = (e: unknown) => useStore.getState().notify(`The video could not be saved: ${errorText(e)}`, "error");
+  const stop = async () => {
+    const end = running.current;
+    running.current = null;
+    setSeconds(null);
+    if (!end) return;
+    setSaving(true);
+    try {
+      download(await end(), project.name);
+    } catch (e) {
+      failed(e);
+    }
+    setSaving(false);
+  };
+  const latest = useRef(stop);
+  useEffect(() => {
+    latest.current = stop;
+  });
+  useEffect(() => () => void latest.current(), []);
+  const recording = seconds !== null;
+  useEffect(() => {
+    if (!recording) return;
+    const t = setInterval(() => setSeconds((s) => (s === null ? s : s + 1)), 1000);
+    const end = setTimeout(() => void latest.current(), LONGEST * 1000);
+    return () => {
+      clearInterval(t);
+      clearTimeout(end);
+    };
+  }, [recording]);
+  const start = async () => {
+    try {
+      const { startVideo } = await import("@/map/CesiumView");
+      running.current = await startVideo(credits());
+      setSeconds(0);
+    } catch (e) {
+      failed(e);
+    }
+  };
+  const why = google ? "Google's terms do not allow saving its view" : ion ? "Choose another base map: the credits of this one cannot be written into a video" : undefined;
+  return (
+    <Button disabled={saving || (!recording && !!why)} title={why} variant={recording ? "danger" : "plain"} onClick={() => void (recording ? stop() : start())}>
+      <Video size={14} /> {recording ? `Stop and save (${seconds} s)` : saving ? "Saving…" : "Record video"}
     </Button>
   );
 }
