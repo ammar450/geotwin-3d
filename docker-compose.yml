@@ -124,7 +124,7 @@ services:
     environment:
       # Map services the browser may contact. A key opens the hosts of its provider.
       GEOTWIN_MAP_HOSTS: ${GEOTWIN_MAP_HOSTS:-tile.openstreetmap.org tiles.maps.eox.at geodienste.sachsen.de}
-      GEOTWIN_EXTRA_HOSTS: ${GEOTWIN_GOOGLE_MAPS_KEY:+tile.googleapis.com} ${GEOTWIN_CESIUM_ION_TOKEN:+api.cesium.com assets.ion.cesium.com}
+      GEOTWIN_EXTRA_HOSTS: ${GEOTWIN_GOOGLE_MAPS_KEY:+tile.googleapis.com} ${GEOTWIN_CESIUM_ION_TOKEN:+api.cesium.com assets.ion.cesium.com dev.virtualearth.net ecn.t0.tiles.virtualearth.net ecn.t1.tiles.virtualearth.net ecn.t2.tiles.virtualearth.net ecn.t3.tiles.virtualearth.net}
     ports: ["${GEOTWIN_BIND:-127.0.0.1}:${GEOTWIN_PORT:-3080}:8080"]
     networks: [edge]
     restart: unless-stopped

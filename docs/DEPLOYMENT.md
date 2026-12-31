@@ -24,7 +24,10 @@ profile, because nothing in this version uses a GPU on the server.
 - **Google Photorealistic 3D**: set `GEOTWIN_GOOGLE_MAPS_KEY`. Google charges for use, so read its
   current prices and set a quota first. The browser sees the key: restrict it to your website. The
   tiles are only shown, never stored, measured or analysed. This was not tested with a real key.
-- **Cesium ion imagery**: set `GEOTWIN_CESIUM_ION_TOKEN`. Not tested with a real token either.
+  Google does not offer these tiles to new projects with a billing address in the European Economic Area.
+- **Cesium ion imagery**: set `GEOTWIN_CESIUM_ION_TOKEN`. The images come from Bing
+  servers. Browsers see the token, so give it only the `assets:read` permission. Free ion accounts are not
+  for commercial use.
 
 ## Operation
 
@@ -64,4 +67,5 @@ This was done on 2026-12-30. All 29 tables and 398 files were identical to the o
 | 3D view is slow | Check `chrome://gpu`. Without hardware acceleration the browser draws in software |
 | A map "does not answer" or "answers slowly" | The service has a problem. Choose an offline map under View |
 | The first view of a city takes long | Switch off the photo over the roofs in the layer settings |
+| Docker stops answering | Check the free space of the drive that holds Docker's disk file. `docker builder prune -a` clears old build steps |
 | Sign-in does not last | `GEOTWIN_COOKIE_SECURE=true` needs HTTPS |

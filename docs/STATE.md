@@ -31,7 +31,7 @@ Updated 2026-12-31.
 
 ## Not verified
 
-- Google Photorealistic 3D and Cesium ion: no key was available.
+- Google Photorealistic 3D: no key was available.
 - Dedicated graphics cards and high-resolution (HiDPI) screens.
 - Linux host. Everything ran on Windows 11 with Docker Desktop (WSL2).
 - `docker-compose.prod.yml` behind a real TLS proxy. Only its configuration was checked.

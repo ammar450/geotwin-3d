@@ -18,7 +18,8 @@
 | Orthophotos at source resolution | Tested | Sent as JPEG 92 for display. The stored file keeps every pixel |
 | Aerial photo laid over untextured models | Partial | Seen from above only: walls repeat the roof edge. Slows the first view |
 | Nine display modes, three quality levels, presentation view, picture export | Tested | No video export |
-| Google Photorealistic 3D, Cesium ion imagery | Partial | Off by default. Written from the documentation, **never tried with a real key** |
+| Cesium ion satellite imagery | Partial | Off by default, 3D only. Checked by hand with a real token on 2026-12-31 |
+| Google Photorealistic 3D | Partial | Off by default. Written from the documentation, **never tried with a real key** |
 | Coordinate systems, control points, height correction | Tested | Geoid grids are not bundled |
 | 2D, 3D, split view, camera link, timeline, before/after | Tested | |
 | Clipping, sections, colouring, class filter, point size | Partial | Covered by manual checks and some browser tests |

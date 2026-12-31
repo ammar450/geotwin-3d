@@ -28,7 +28,7 @@ On 2026-12-31, Windows 11 with Docker Desktop:
 |---|---|
 | Backend | 141 passed. Coverage was last measured on 2026-12-30: 86 % |
 | Web unit and component tests, including accessibility rules | 55 passed |
-| Browser tests against the containers: 13 journey, 7 rendering | 19 passed. The newest, for a silent map service, has not run yet: the disk was full |
+| Browser tests against the containers: 13 journey, 7 rendering | 20 passed |
 | Linting, formatting, types | no problems |
 | Backup restored into an empty deployment (2026-12-30) | all tables and files identical |
 

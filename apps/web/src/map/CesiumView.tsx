@@ -25,6 +25,17 @@ export const live: { scene: Scene | null } = { scene: null };
 /** The zoom level at which a raster covers about one tile. Starting there skips a slow descent from the whole world. */
 const firstLevel = (b: Bounds) => Math.max(0, Math.min(20, Math.floor(Math.log2(360 / Math.max(b[3] - b[0], b[4] - b[1], 1e-6)))));
 
+/** Satellite imagery of Cesium ion. It comes from Bing, which Cesium would load over plain http on an http page. */
+async function ionImagery(C: Cesium, token: string) {
+  const r = await fetch("https://api.cesium.com/v1/assets/2/endpoint", { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) throw new Error(r.status === 401 ? "Cesium ion does not accept the token" : `Cesium ion answered with error ${r.status}`);
+  const e = (await r.json()) as { externalType?: string; options?: { url: string; key: string; mapStyle: string }; attributions?: { html: string; collapsible: boolean }[] };
+  if (e.externalType !== "BING" || !e.options) return { provider: await C.createWorldImageryAsync(), credits: [] };
+  const { url, key, mapStyle } = e.options;
+  const provider = await C.BingMapsImageryProvider.fromUrl(url, { key, mapStyle: mapStyle as InstanceType<Cesium["BingMapsImageryProvider"]>["mapStyle"], tileProtocol: "https" });
+  return { provider, credits: (e.attributions ?? []).map((a) => new C.Credit(a.html, !a.collapsible)) };
+}
+
 export default function CesiumView() {
   const host = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<Scene | null>(null);
@@ -271,8 +282,11 @@ export default function CesiumView() {
       Object.assign(add(world), { saturation: 0.25, brightness: 0.8 });
       if (chosen === "ion" && ionToken) {
         C.Ion.defaultAccessToken = ionToken;
-        const ion = await C.createWorldImageryAsync();
-        if (!gone) add(ion, basemapOpacity);
+        const { provider, credits } = await ionImagery(C, ionToken);
+        if (gone) return;
+        add(provider, basemapOpacity);
+        credits.forEach((c) => widget.creditDisplay.addStaticCredit(c));
+        stop.push(() => !widget.isDestroyed() && credits.forEach((c) => widget.creditDisplay.removeStaticCredit(c)));
       } else if (basemap) {
         const provider =
           basemap.kind === "pmtiles"
